@@ -139,13 +139,15 @@ Each sprint ends with something you can use, tested on a wall-size screen and a 
 
 ### Sprint 1: Touch dashboard
 
-- [ ] Header, with Add task and Settings at the top right
-- [ ] Cards that fill the screen for 1 to 12 chores, wall and phone
-- [ ] Tap for Done or Due tomorrow, green fade, Undo
-- [ ] “No more chores today” background
-- [ ] PIN sign-in screen, and live updates between devices
+- [x] Header, with Add task and Settings at the top right
+- [x] Cards that fill the screen for 1 to 12 chores, wall and phone
+- [x] Tap for Done or Due tomorrow, green fade, Undo
+- [x] “No more chores today” background
+- [x] PIN sign-in screen, and live updates between devices
 
 **Finished when** four chores can be cleared one by one, each in under 3 seconds.
+
+Local Sprint 1 work is in place for iPad and iPhone browser checks. Add task and Settings are header placeholders until Sprint 3. Setup is still Sprint 2, so a new home cannot be created from the screen yet. Real-device and home-screen checks are still open.
 
 ### Sprint 2: Setup and first launch
 

@@ -6,16 +6,17 @@ A touch-first wall dashboard that shows today's chores as big cards. Tap a card,
 
 ## Where things stand
 
-**December 20, 2026: Sprint 0 is done. Next up is Sprint 1, the touch dashboard.**
+**December 20, 2026: Sprint 1 dashboard is in local testing. Setup, add-task and settings screens are still later sprints.**
 
 | Piece | State |
 | --- | --- |
 | Planner: daily limit, postponing, trash day, 7-day plan, undo | Done, tested |
 | Starter chores for each room type | Done |
 | Server: saved data, PIN, live updates, photo storage | Done, tested |
-| Every screen (dashboard, setup, settings) | **Not started.** `public/` is empty, so opening the app shows "Not found." |
-| Chore pictures | 8 drawn, in `design/pictures/`. Move them to `public/` when the cards need them |
-| GitHub repository | Local repository only. Not on GitHub yet |
+| Dashboard, PIN screen and live updates | In local Sprint 1 testing. Add task and Settings are header placeholders |
+| Setup, tasks and settings screens | Not started |
+| Chore pictures | Drawn in `design/pictures/` and copied to `public/pictures/`. The current cards are text-forward and do not show them |
+| GitHub repository | Local repository only. No remote is configured. The intended GitHub repo is private `home-chore-dashboard` |
 | Railway | Not set up. `railway.json` is ready but hasn't been tried |
 
 ## Run it
@@ -24,7 +25,7 @@ Needs Node 20 or newer. There is nothing to install.
 
 ```bash
 npm run dev     # http://localhost:3000, restarts when you save a file
-npm test        # 11 tests
+npm test        # 14 tests
 ```
 
 With no PIN set, only this computer can open the app. To try it on a phone at home, run `APP_PIN=<your PIN> npm run dev` and open the computer's address on port 3000.
@@ -36,7 +37,7 @@ With no PIN set, only this computer can open the app. To try it on a phone at ho
 | `server.js` | Web server, sign-in, saving, photos and live updates |
 | `shared/planner.js` | Chooses each day's chores, and makes every change to the data |
 | `shared/templates.js` | Starter chores for each room. Edit this to change the defaults |
-| `public/` | The screens. Empty until Sprint 1 |
+| `public/` | Dashboard, PIN screen and styles. Cards show the chore name and room, not the drawings |
 | `design/pictures/` | Chore pictures, named to match each chore's `pic` value |
 | `test/app.test.js` | Tests for the planner and server |
 | `railway.json` | Railway start command and health check |
@@ -74,7 +75,7 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 | --- | --- |
 | `setup` | `rooms: [{name, type, floor, basket}]`, `max`, `trash`, `tz` |
 | `done`, `later` | `id` |
-| `undo` | none. Goes back one change |
+| `undo` | `version`, the state version returned by the change being undone. A stale version is refused so another device’s newer change stays put |
 | `addTask` | `name`, `every`, and optionally `room`, `who`, `min`. `result.firstUp` is days from today |
 | `editTask` | `id`, `name`, `room`, `who`, `min`, `every`. Leave out `every` to keep the schedule, trash included |
 | `removeTask`, `removeRoom` | `id` |
@@ -85,8 +86,7 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 
 ## Look and feel
 
-- **Colors:** aqua `#86d9dc`, dark teal text `#10312f`, yellow `#ffd21f` and white. Use green only for a finished card.
-- **Type:** Gabarito for headings, Figtree for everything else.
+- **Look:** warm off-white background, large rounded solid-color cards, bold sans-serif type, a small room label and a prominent chore name. Use green only for a finished card.
 - **Card layout:** 1 fills the screen, 2 split it, 3 sit side by side, 4 make a 2 by 2 grid, 5 or more add a column. On a phone they stack.
 - **The two choices open on the card itself,** as two halves: Done and Due tomorrow. Ignore touches for the first quarter second, so a double tap can't finish a chore by accident.
 - **Timing:** choices appear within 0.1 seconds. After Done, green shows for about 0.25 seconds and the fade takes about 0.45. Change the screen first and save in the background. If the save fails, bring the card back and say so.
@@ -107,7 +107,9 @@ After that, every push to the main branch deploys.
 - The daily limit counts postponed chores and trash, so no day goes over it.
 - A chore's next date counts from the day it was finished.
 - Changing a room's type or floor swaps only its starter chores. Added and renamed chores stay.
-- Undo goes back one step and clears when a new day starts.
+- Undo goes back one step and clears when a new day starts. The dashboard sends the version of the change it wants to undo, so a later change on another device is not reversed by accident.
+- The wall-screen default was a Windows touchscreen. Local Sprint 1 work now treats a full-screen iPad as the main shared screen, with a stacked iPhone layout. Home-screen install is still a later sprint.
+- Cards now use a warm off-white background and solid-color panels, closer to the Baby Tracker look, while keeping the chore layout and Done / Due tomorrow split.
 - Missing trash day skips to the next week.
 - Data is one JSON file, saved to a temporary copy first so a crash can't damage it. One server only: don't run two copies on the same volume.
 - Changing the PIN signs every device out.
@@ -120,3 +122,5 @@ After that, every push to the main branch deploys.
 | Date | What happened |
 | --- | --- |
 | December 20, 2026 | Researched and wrote the roadmap. Built and tested the planner and server (Sprint 0) |
+| December 20, 2026 | Built the Sprint 1 dashboard for local iPad and iPhone testing. Undo now refuses a stale version so another device’s newer change stays put |
+| December 20, 2026 | Restyled the cards as text-forward solid panels and closed the iPhone gap after a card is finished |
