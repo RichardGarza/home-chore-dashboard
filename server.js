@@ -5,34 +5,34 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { emptyState, startDay, plan, weeklyLoad, apply, dayNumber, BadInput } from './shared/planner.js';
+import { createStore, openStore } from './store.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const MB = 1048576, MAX_PHOTOS = 1000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+const NO_STORAGE = 'Storage is not available. Attach a Railway volume at /data.';
 
-export function createApp({ dataDir, passcode = '', production = false, clock = () => new Date(), volatile = false }) {
-  const file = path.join(dataDir, 'home.json'), photoDir = path.join(dataDir, 'photos');
-  fs.mkdirSync(photoDir, { recursive: true });
-  let state = emptyState();
-  if (fs.existsSync(file)) state = { ...state, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
+export { createStore, openStore, writeJsonAtomic } from './store.js';
 
-  const write = (next) => {
-    const tmp = file + '.tmp', fd = fs.openSync(tmp, 'w');
-    fs.writeFileSync(fd, JSON.stringify(next)); fs.fsyncSync(fd); fs.closeSync(fd);
-    fs.renameSync(tmp, file);
-  };
+export function createApp({ dataDir, store = null, passcode = '', production = false, clock = () => new Date(), volatile = false, storageError = '' } = {}) {
+  const storage = store || (dataDir ? createStore(dataDir, { now: () => +clock() }) : null);
+  const dir = storage ? storage.info().path : null;
+  const photoDir = dir ? path.join(dir, 'photos') : null;
+  if (photoDir) fs.mkdirSync(photoDir, { recursive: true });
+  let state = storage ? storage.getState() : emptyState();
+
   const listeners = new Set();
   let version = Date.now();
   // Work on a copy and swap it in only once it is saved, so an error can't leave half a change behind.
   const commit = (change) => {
     const next = structuredClone(state), result = change(next);
-    write(next); state = next; version++;
+    storage.save(next); state = next; version++;
     for (const res of listeners) res.write(`data: ${version}\n\n`);
     return result;
   };
   const today = () => dayNumber(clock(), state.settings.tz);
-  const rollover = () => { const t = today(); if (state.ready && state.day.date !== t) commit((s) => startDay(s, t)); return t; };
+  const rollover = () => { const t = today(); if (storage && state.ready && state.day.date !== t) commit((s) => startDay(s, t)); return t; };
   const view = () => {
     const t = rollover(), { undo, ...rest } = state;
     // Older saved homes may lack postpone counts or the priority switch. Fill those in for the screens.
@@ -43,9 +43,12 @@ export function createApp({ dataDir, passcode = '', production = false, clock = 
 
   // Sign-in: one household PIN, remembered on each device by a signed cookie.
   // The signing key mixes a random secret kept beside the data with the PIN, so changing the PIN signs everyone out.
-  const secretFile = path.join(dataDir, 'secret');
-  if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32), { mode: 0o600 });
-  const key = crypto.scryptSync(passcode || 'none', fs.readFileSync(secretFile), 32);
+  let key = crypto.randomBytes(32);
+  if (dir) {
+    const secretFile = path.join(dir, 'secret');
+    if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32), { mode: 0o600 });
+    key = crypto.scryptSync(passcode || 'none', fs.readFileSync(secretFile), 32);
+  }
   const sign = (v) => crypto.createHmac('sha256', key).update(v).digest('base64url');
   const same = (a, b) => { const h = (x) => crypto.createHash('sha256').update(String(x)).digest(); return crypto.timingSafeEqual(h(a), h(b)); };
   const signedIn = (req) => {
@@ -74,8 +77,9 @@ export function createApp({ dataDir, passcode = '', production = false, clock = 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://x'), p = url.pathname, m = req.method;
     res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin'); res.setHeader('Content-Security-Policy', CSP);
-    if (p === '/health') return send(res, 200, { ok: true });
+    if (p === '/health') return send(res, 200, { ok: true, storage: storage ? storage.info() : { ok: false, error: storageError || NO_STORAGE } });
     if (production && !passcode) return send(res, 503, 'Almost there. Add an APP_PIN variable to this service in Railway, then redeploy.');
+    if (!storage && (p.startsWith('/api/') || p.startsWith('/photos/'))) return send(res, 503, { error: NO_STORAGE });
 
     if (p === '/api/login' && m === 'POST') {
       const ip = req.headers['x-real-ip'] || req.socket.remoteAddress;
@@ -146,9 +150,10 @@ export function createApp({ dataDir, passcode = '', production = false, clock = 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const env = process.env, onRailway = !!env.RAILWAY_ENVIRONMENT_NAME || !!env.RAILWAY_ENVIRONMENT || !!env.RAILWAY_PROJECT_ID;
   const production = onRailway || env.NODE_ENV === 'production';
-  const dataDir = env.DATA_DIR || env.RAILWAY_VOLUME_MOUNT_PATH || path.join(ROOT, 'data');
+  const { store, error } = openStore(env, ROOT);
+  if (error) console.error(`${error}; the app will load, but nothing can be saved until this is fixed.`);
   const passcode = (env.APP_PIN || '').trim();
-  const server = createApp({ dataDir, passcode, production, volatile: onRailway && !env.RAILWAY_VOLUME_MOUNT_PATH });
+  const server = createApp({ store, dataDir: store ? store.info().path : undefined, passcode, production, storageError: error || '' });
   // With no passcode, only this computer can reach the app.
   const host = production || passcode ? '0.0.0.0' : '127.0.0.1';
   server.listen(+env.PORT || 3000, host, () => console.log(`Home Chore Dashboard: http://localhost:${server.address().port}${passcode ? '' : ' (this computer only; set APP_PIN to use it from other devices)'}`));

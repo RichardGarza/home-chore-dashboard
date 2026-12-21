@@ -211,7 +211,7 @@ One small Node server runs the whole app, with no outside packages and no build 
 
 **Things to watch**
 
-- **The volume is required.** Without it, every deploy erases the chores and photos. A [new volume](https://docs.railway.com/volumes/reference.md) starts at 0.5 GB on Railway’s Free and Trial plans.
+- **The volume is required.** Without it, the API returns 503 and nothing is saved to ephemeral storage. A [new volume](https://docs.railway.com/volumes/reference.md) starts at 0.5 GB on Railway’s Free and Trial plans.
 - **Folder photos need Chrome or Edge.** [Safari and Firefox don’t support it](https://developer.chrome.com/docs/capabilities/web-apis/file-system-access). Chrome can [remember the permission](https://developer.chrome.com/blog/persistent-permissions-for-the-file-system-access-api?hl=en), but may ask again after a restart.
 - **iPhone photos in HEIC format** won’t show from a folder in Chrome. Uploading from the phone converts them.
 - **Voice needs permission** for the microphone, and some browsers send speech to an online service.

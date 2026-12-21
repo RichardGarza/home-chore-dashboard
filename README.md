@@ -6,13 +6,13 @@ A touch-first wall dashboard that shows today's chores as big cards. Tap a card,
 
 ## Where things stand
 
-**December 20, 2026: Sprint 3 local tasks and settings are in the main project. Add task, task editing, rooms, trash day and the daily limit are in local code. Settings save automatically. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Real-device checks are still open. Nothing new was pushed.**
+**December 20, 2026: Sprint 3 local tasks and settings are in the main project, and the Railway JSON storage safeguards are merged. Add task, task editing, rooms, trash day and the daily limit are in local code. Settings save automatically. Saves are flushed atomic writes of `home.json`, with 30 daily snapshots and recovery. On Railway with no volume, the API returns 503 instead of saving ephemerally. Local `data/` still works without a volume. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Real-device checks are still open. Nothing new was pushed.**
 
 | Piece | State |
 | --- | --- |
 | Planner: daily limit, postponing, trash day, 7-day plan, undo | Done, tested. The weekly planner spreads chores across the week, keeps the nearest due date, and preserves trash weekday and explicit postpones |
 | Starter chores for each room type | Done |
-| Server: saved data, PIN, live updates, photo storage | Done, tested |
+| Server: saved data, PIN, live updates, photo storage | Done, tested. JSON saves are flushed and swapped in, 30 daily snapshots are kept, a damaged `home.json` is recovered from the newest good snapshot, and Railway with no volume returns 503 |
 | Dashboard, PIN screen and live updates | Text-forward cards, version-checked undo, live updates, and shape-sensitive Done / Do tomorrow choices. Add task is a real sheet with a name, optional room, nine schedules, and voice when the browser supports it |
 | Setup | Local wizard: room questions, live preview, trash day and daily limit. A new home can be created on this computer |
 | Settings | 7-day plan with a 1–12 daily limit, tasks by room with rename/reschedule/remove, rooms add/edit/remove, trash day, and postpone priority. Settings save automatically. Photos and People stay later-sprint placeholders. Sharing and time estimates stay off |
@@ -27,7 +27,7 @@ Needs Node 20 or newer. There is nothing to install.
 
 ```bash
 npm run dev     # http://localhost:3000, restarts when you save a file
-npm test        # 37 tests
+npm test        # 44 tests
 ```
 
 With no PIN set, only this computer can open the app. To try it on a phone at home, run `APP_PIN=<your PIN> npm run dev` and open the computer's address on port 3000.
@@ -37,6 +37,7 @@ With no PIN set, only this computer can open the app. To try it on a phone at ho
 | File | What it does |
 | --- | --- |
 | `server.js` | Web server, sign-in, saving, photos and live updates |
+| `store.js` | Saves the home as JSON on the Railway volume, with daily snapshots and recovery |
 | `shared/planner.js` | Chooses each day's chores, and makes every change to the data |
 | `shared/templates.js` | Starter chores for each room. Edit this to change the defaults |
 | `public/` | Dashboard, PIN screen, local setup wizard, Add task, settings and styles. Cards show the chore name and room, not the drawings |
@@ -69,7 +70,7 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 - `plan` is seven lists of task ids, starting today.
 - `load` is chores per week. Compare it with `settings.max * 7` to say whether the limit is high enough.
 - `canUndo`, `photos`, `rooms` and `settings` do what they say. `settings.priority` defaults on and controls postpone priority colors.
-- `volatile` is true on Railway with no volume attached. Show a warning, because data will be lost.
+- `volatile` stays false. On Railway with no volume attached, the API returns 503 instead of saving.
 
 **Actions**
 
@@ -98,7 +99,7 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 
 1. **GitHub,** from this folder: `gh repo create home-chore-dashboard --private --source=. --push`
 2. **Railway:** New Project, then GitHub repo, then pick `home-chore-dashboard`.
-3. **Volume:** attach one to the service with the mount path `/data`. The app finds it by itself. Without a volume, every deploy erases the chores and photos.
+3. **Volume:** attach one to the service with the mount path `/data`. The app finds it by itself. Without a volume, the API returns 503 and nothing is saved to ephemeral storage.
 4. **PIN:** add a variable named `APP_PIN`. Use 6 digits or more. The app stays closed online until this is set.
 5. **Address:** under the service's networking settings, generate a domain.
 
@@ -117,7 +118,7 @@ After that, every push to the main branch deploys.
 - The wall-screen default was a Windows touchscreen. Local Sprint 1 work now treats a full-screen iPad as the main shared screen, with a stacked iPhone layout. Home-screen install is still a later sprint.
 - Cards now use a warm off-white background and solid-color panels, closer to the Baby Tracker look, while keeping the chore layout and Done / Do tomorrow split.
 - Missing trash day skips to the next week.
-- Data is one JSON file, saved to a temporary copy first so a crash can't damage it. One server only: don't run two copies on the same volume.
+- Data is JSON on the volume: `home.json` plus 30 daily snapshots. Each save is written to a temporary copy, flushed, then swapped in. If `home.json` is damaged, it is kept and the newest good snapshot is restored. On Railway with no volume, the API returns 503 rather than saving where a deploy would wipe it. Locally, `data/` is used and no volume is needed. One server only: don't run two copies on the same volume.
 - Changing the PIN signs every device out.
 - Ten wrong PINs from one address means a 15-minute wait.
 - Time estimates in the starter chores are rough guesses, not researched.
@@ -133,3 +134,4 @@ After that, every push to the main branch deploys.
 | December 20, 2026 | Added the local Sprint 2 setup wizard with room questions, live preview, trash day and daily limit. GitHub, Railway, the volume and the PIN are still owner steps |
 | December 20, 2026 | Settings is a sectioned screen. The weekly planner spreads chores while keeping due dates, trash weekday and postpones. Postpone counts persist, with optional orange priority colors. Tests: 31 |
 | December 20, 2026 | Integrated local Sprint 3 into the main project: Add task with voice fallback and nine schedules, task edit/reschedule/remove, rooms, trash day and a 1–12 daily limit. Settings save automatically. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Nothing new was pushed. Real-device checks still open. Tests: 37 |
+| December 20, 2026 | Merged Railway JSON storage safeguards into the main project: flushed atomic saves of `home.json`, 30 daily snapshots, snapshot recovery, and 503 if the volume is missing. Local `data/` still works without a volume. Sprint 3 screens, automatic setting saves and the 12-chore daily cap stayed in place. Nothing new was pushed. Tests: 44 |

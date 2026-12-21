@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { emptyState, apply, plan, startDay, weekday, dayNumber } from '../shared/planner.js';
-import { createApp } from '../server.js';
+import { createApp, openStore, createStore } from '../server.js';
 
 const T = dayNumber(new Date('2026-12-21T20:00:00Z'), 'America/Los_Angeles'); // a Monday
 const ROOMS = [{ name: 'Kitchen', type: 'kitchen' }, { name: 'Living room', type: 'common', floor: 'rug' }, { name: 'Bathroom', type: 'bathroom' }, { name: 'Bedroom', type: 'bedroom', floor: 'hard', basket: true }, { name: 'Piano room', type: 'common', floor: 'hard' }];
@@ -421,13 +422,13 @@ test('older saved homes without postpone counts or priority still load', async (
   assert.equal(kept.settings.priority, true);
   again.closeAllConnections(); again.close();
 });
-test('a new day and missing storage show up in state', async () => {
+test('a new day shows up in state', async () => {
   let now = new Date('2026-12-21T20:00:00Z');
-  const { srv, url } = await boot({ clock: () => now, volatile: true });
+  const { srv, url } = await boot({ clock: () => now });
   await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' });
   const before = await (await fetch(url + '/api/state')).json();
   const done = await (await post(url + '/api/action', { type: 'done', id: before.day.slots[0].id })).json();
-  assert.equal(before.volatile, true); assert.equal(done.canUndo, true);
+  assert.equal(before.volatile, false); assert.equal(done.canUndo, true);
   now = new Date('2026-12-22T20:00:00Z');
   const after = await (await fetch(url + '/api/state')).json();
   assert.equal(after.today, before.today + 1); assert.equal(after.canUndo, false);
@@ -470,4 +471,84 @@ test('the server adds, edits and removes tasks and rooms, and keeps the daily li
   const removed = await (await post(url + '/api/action', { type: 'removeRoom', id: office.id })).json();
   assert.ok(!removed.rooms.some((room) => room.id === office.id));
   srv.closeAllConnections(); srv.close();
+});
+
+const snapshotNames = (dir) => fs.readdirSync(path.join(dir, 'snapshots')).filter((name) => /^\d{4}-\d{2}-\d{2}\.json$/.test(name)).sort();
+
+test('saves are flushed atomic replacements of home.json', async () => {
+  const { srv, dataDir, url } = await boot({});
+  await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' });
+  const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'home.json'), 'utf8'));
+  assert.equal(saved.rooms.length, 5);
+  assert.equal(fs.readdirSync(dataDir).some((name) => name.endsWith('.tmp')), false);
+  assert.equal(snapshotNames(dataDir).length, 1);
+  srv.closeAllConnections(); srv.close();
+});
+test('daily snapshots keep the last 30 days', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-'));
+  let t = Date.parse('2026-01-01T12:00:00Z');
+  const store = createStore(dir, { now: () => t });
+  for (let i = 0; i < 31; i++) {
+    t = Date.parse('2026-01-01T12:00:00Z') + i * 864e5;
+    store.save({ ...emptyState(), ready: true, nextId: i + 2 });
+  }
+  const names = snapshotNames(dir);
+  assert.equal(names.length, 30);
+  assert.equal(names[0], '2026-01-02.json');
+  assert.equal(names.at(-1), '2026-01-31.json');
+});
+test('a damaged home.json is kept and restored from the newest good snapshot', async () => {
+  const { srv, dataDir, url } = await boot({});
+  await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' });
+  await new Promise((r) => { srv.closeAllConnections(); srv.close(r); });
+  fs.writeFileSync(path.join(dataDir, 'home.json'), '{not json');
+  fs.writeFileSync(path.join(dataDir, 'snapshots', '2026-01-01.json'), '{also bad');
+  const again = createApp({ dataDir }); await new Promise((r) => again.listen(0, '127.0.0.1', r));
+  const kept = await (await fetch(`http://127.0.0.1:${again.address().port}/api/state`)).json();
+  assert.equal(kept.rooms.length, 5);
+  assert.ok(fs.readdirSync(dataDir).some((name) => name.startsWith('home.corrupt-')));
+  again.closeAllConnections(); again.close();
+});
+test('a missing home.json loads the newest snapshot', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-'));
+  const store = createStore(dir);
+  store.save({ ...emptyState(), ready: true, nextId: 9, rooms: [{ id: 1, name: 'Kitchen' }] });
+  fs.rmSync(path.join(dir, 'home.json'));
+  const again = createStore(dir);
+  assert.equal(again.getState().nextId, 9);
+  assert.equal(again.getState().rooms[0].name, 'Kitchen');
+});
+test('local development stores data without a volume', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-root-'));
+  const opened = openStore({}, root);
+  assert.ok(opened.store);
+  assert.equal(opened.store.info().path, path.join(root, 'data'));
+  const custom = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-custom-'));
+  const fromEnv = openStore({ DATA_DIR: custom }, root);
+  assert.equal(fromEnv.store.info().path, custom);
+});
+test('on Railway without a volume, the API returns 503 and writes nothing', async () => {
+  const unused = path.join(os.tmpdir(), 'hcd-missing-volume-' + crypto.randomUUID());
+  const opened = openStore({ RAILWAY_ENVIRONMENT: 'production', RAILWAY_PROJECT_ID: 'proj' }, unused);
+  assert.equal(opened.store, null);
+  assert.match(opened.error, /volume/i);
+  const srv = createApp({ production: true, passcode: 'test-code', storageError: opened.error });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${srv.address().port}`;
+  assert.equal((await fetch(url + '/health')).status, 200);
+  const health = await (await fetch(url + '/health')).json();
+  assert.equal(health.storage.ok, false);
+  assert.equal((await fetch(url + '/')).status, 200);
+  assert.equal((await fetch(url + '/api/state')).status, 503);
+  assert.equal((await post(url + '/api/login', { code: 'test-code' })).status, 503);
+  assert.equal((await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2 })).status, 503);
+  assert.equal(fs.existsSync(unused), false);
+  srv.closeAllConnections(); srv.close();
+});
+test('a Railway volume path is used when it is attached', () => {
+  const volume = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-vol-'));
+  const opened = openStore({ RAILWAY_ENVIRONMENT: 'production', RAILWAY_VOLUME_MOUNT_PATH: volume }, path.join(os.tmpdir(), 'hcd-unused-root'));
+  assert.ok(opened.store);
+  assert.equal(opened.store.info().path, volume);
+  assert.equal(opened.store.info().volume, true);
 });
