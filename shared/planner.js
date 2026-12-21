@@ -19,7 +19,7 @@ const whole = (v, lo, hi, what) => { need(Number.isInteger(v) && v >= lo && v <=
 export const emptyState = () => ({
   v: 1, ready: false, nextId: 1, rooms: [], tasks: [],
   settings: { max: 4, trash: 2, multi: false, people: ['Person 1', 'Person 2'], time: false, oneTap: false, priority: true, tz: 'America/Los_Angeles' },
-  day: { date: null, slots: [] }, photos: [], photo: null, photoSeen: [], undo: null
+  day: { date: null, slots: [] }, photos: [], photo: null, photoSeen: [], notes: [], undo: null
 });
 
 const isDue = (t, day) => (t.pin != null ? t.pin <= day : t.fix != null ? weekday(day) === t.fix && t.due <= day : t.due <= day);
@@ -231,6 +231,10 @@ const find = (s, id) => { const t = s.tasks.find((x) => x.id === id); need(t, 'T
 const roomId = (s, id) => { need(id === 0 || s.rooms.some((r) => r.id === id), 'That room no longer exists.'); return id; };
 const person = (s, who) => (who == null ? null : whole(who, 0, s.settings.people.length - 1, 'Person'));
 
+// The checklist: one-off reminders, kept apart from chores. They never expire and aren't
+// scheduled, counted or undone with chores. Checking one off removes it.
+export const MAX_NOTES = 50, NOTE_LENGTH = 100;
+
 const actions = {
   setup(s, a, today) {
     need(!s.ready, 'This home is already set up. Reload to see it.');
@@ -317,6 +321,18 @@ const actions = {
     s.tasks = s.tasks.filter((t) => t.room !== a.id);
     s.day.slots = s.day.slots.filter((x) => s.tasks.some((t) => t.id === x.id));
     refill(s, today);
+  },
+  addNote(s, a) {
+    need(typeof a.text === 'string' && a.text.trim(), 'Type or say a reminder first.');
+    s.notes = Array.isArray(s.notes) ? s.notes : [];
+    need(s.notes.length < MAX_NOTES, `The checklist holds up to ${MAX_NOTES} items. Check some off to add more.`);
+    const note = { id: s.nextId++, text: a.text.trim().replace(/\s+/g, ' ').slice(0, NOTE_LENGTH) };
+    s.notes.push(note);
+    return { id: note.id };
+  },
+  checkNote(s, a) {
+    // Already checked off on another device is fine: the item is gone either way.
+    s.notes = (s.notes || []).filter((n) => n.id !== a.id);
   },
   settings(s, a, today) {
     const g = s.settings;

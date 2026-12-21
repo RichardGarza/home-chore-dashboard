@@ -850,3 +850,68 @@ for (const n of [31, 35]) test('safe swap with ' + n + ' photos, including rollb
   assert.deepEqual(fs.readFileSync(path.join(files, result.result.id + '.jpg')), replacement);
   assert.deepEqual(createStore(dir).getState().photos, result.photos);
 });
+
+test('checklist items stay until checked off, and never touch chores or Undo', () => {
+  const s = home();
+  startDay(s, T);
+  const slots = structuredClone(s.day.slots), tasks = structuredClone(s.tasks);
+  const id = s.day.slots[0].id;
+  apply(s, { type: 'done', id }, T);
+  const { id: first } = apply(s, { type: 'addNote', text: '  Clear out   the dryer ' }, T);
+  const { id: second } = apply(s, { type: 'addNote', text: 'x'.repeat(300) }, T);
+  assert.deepEqual(s.notes.map((n) => n.text), ['Clear out the dryer', 'x'.repeat(100)]);
+  assert.ok(s.undo, 'chore Undo survives adding a reminder');
+  apply(s, { type: 'undo' }, T);
+  assert.deepEqual(s.day.slots, slots); assert.deepEqual(s.tasks.map((t) => t.due), tasks.map((t) => t.due));
+  assert.equal(s.notes.length, 2, 'chore Undo leaves the checklist alone');
+  for (let d = T + 1; d < T + 4; d++) startDay(s, d);
+  assert.deepEqual(s.notes.map((n) => n.id), [first, second], 'reminders carry past the end of the day');
+  apply(s, { type: 'checkNote', id: first }, T + 3);
+  apply(s, { type: 'checkNote', id: first }, T + 3);
+  assert.deepEqual(s.notes.map((n) => n.id), [second]);
+  for (const text of ['', '   ', null, 5]) assert.throws(() => apply(s, { type: 'addNote', text }, T + 3), /reminder/);
+  while (s.notes.length < 50) apply(s, { type: 'addNote', text: 'more' }, T + 3);
+  assert.throws(() => apply(s, { type: 'addNote', text: 'one too many' }, T + 3), /up to 50/);
+});
+
+test('the server keeps checklist items across restarts and serves older homes an empty list', async () => {
+  const { srv, dataDir, url } = await boot({});
+  const ready = await (await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' })).json();
+  assert.deepEqual(ready.notes, []);
+  const added = await (await post(url + '/api/action', { type: 'addNote', text: '<b>Dryer</b>' })).json();
+  assert.deepEqual(added.notes, [{ id: added.result.id, text: '<b>Dryer</b>' }]);
+  assert.equal((await post(url + '/api/action', { type: 'addNote', text: ' ' })).status, 400);
+  await new Promise((r) => { srv.closeAllConnections(); srv.close(r); });
+  const file = path.join(dataDir, 'home.json');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).notes.length, 1);
+  const again = createApp({ dataDir }); await new Promise((r) => again.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${again.address().port}`;
+  const kept = await (await fetch(base + '/api/state')).json();
+  assert.equal(kept.notes[0].text, '<b>Dryer</b>');
+  const gone = await (await post(base + '/api/action', { type: 'checkNote', id: added.result.id })).json();
+  assert.deepEqual(gone.notes, []);
+  again.closeAllConnections(); again.close();
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete saved.notes;
+  fs.writeFileSync(file, JSON.stringify(saved));
+  const old = createApp({ dataDir }); await new Promise((r) => old.listen(0, '127.0.0.1', r));
+  assert.deepEqual((await (await fetch(`http://127.0.0.1:${old.address().port}/api/state`)).json()).notes, []);
+  assert.equal((await post(`http://127.0.0.1:${old.address().port}/api/action`, { type: 'addNote', text: 'Works on an old home' })).status, 200);
+  old.closeAllConnections(); old.close();
+});
+
+test('a checklist change does not cancel chore Undo, but a chore change still does', async () => {
+  const { srv, url } = await boot({});
+  const ready = await (await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' })).json();
+  const [a, b] = ready.day.slots.map((x) => x.id);
+  const done = await (await post(url + '/api/action', { type: 'done', id: a })).json();
+  const noted = await (await post(url + '/api/action', { type: 'addNote', text: 'Clear out the dryer' })).json();
+  assert.ok(noted.version > done.version); assert.equal(noted.choreVersion, done.choreVersion);
+  const undone = await (await post(url + '/api/action', { type: 'undo', version: done.choreVersion })).json();
+  assert.equal(undone.day.slots.find((x) => x.id === a).status, 'open');
+  assert.equal(undone.notes.length, 1);
+  const again = await (await post(url + '/api/action', { type: 'done', id: a })).json();
+  await post(url + '/api/action', { type: 'later', id: b });
+  assert.equal((await post(url + '/api/action', { type: 'undo', version: again.choreVersion })).status, 400);
+  srv.closeAllConnections(); srv.close();
+});

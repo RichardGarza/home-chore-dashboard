@@ -5,6 +5,7 @@ import {
   flushEditor, rememberEditorFocus, roomsSectionHtml, settingsEditing, stopVoice, tasksSectionHtml, trashSectionHtml
 } from './tasks.js';
 import { attachScenePhoto, bindPhotos, photosSectionHtml, refitPhoto, resetPhotos } from './photos.js';
+import { mountChecklist, syncChecklist } from './checklist.js';
 
 const app = document.getElementById('app');
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -61,6 +62,8 @@ const personName = (state, task) => {
 const openSlots = (state) => (state?.day?.slots || []).filter((slot) => slot.status === 'open');
 const taskById = (state, id) => state.tasks.find((task) => task.id === id);
 const savingNow = () => ui.busy || ui.saving.size > 0 || !!ui.pending;
+// Chore Undo stays valid while only the checklist changes.
+const choreVersion = (state) => state?.choreVersion ?? state?.version;
 
 async function api(path, options = {}) {
   const res = await fetch(path, { credentials: 'same-origin', ...options });
@@ -97,7 +100,7 @@ function showUndo() {
 }
 
 function forgetStaleUndo(next) {
-  if (ui.undoVersion && next.version !== ui.undoVersion) {
+  if (ui.undoVersion && choreVersion(next) !== ui.undoVersion) {
     ui.undoUntil = 0;
     ui.undoVersion = 0;
   }
@@ -276,7 +279,7 @@ async function change(type, id, fromLater = false) {
     }));
     ui.localStatus.delete(id);
     ui.state = overlayLocal(next);
-    ui.undoVersion = ui.state.version;
+    ui.undoVersion = choreVersion(ui.state);
     ui.undoId = id;
   } catch (error) {
     ui.localStatus.delete(id);
@@ -292,7 +295,7 @@ async function change(type, id, fromLater = false) {
     ui.saving.delete(id);
     if (!ui.saving.size) {
       ui.pending = null;
-      if (ui.undoVersion && ui.state?.version === ui.undoVersion) showUndo();
+      if (ui.undoVersion && choreVersion(ui.state) === ui.undoVersion) showUndo();
     }
     render();
     flushMissedRefresh();
@@ -440,7 +443,7 @@ function renderDash() {
   let slots = state.day.slots || [];
   if (slots.length > 12) slots = slots.filter((slot) => slot.status === 'open' || ui.fades.has(slot.id));
   const remaining = openSlots(state).length;
-  const undo = Date.now() < ui.undoUntil && ui.undoVersion && ui.state.version === ui.undoVersion;
+  const undo = Date.now() < ui.undoUntil && ui.undoVersion && choreVersion(ui.state) === ui.undoVersion;
   const photo = state.photo?.id && (state.photos || []).includes(state.photo.id);
   const framed = !!photo && !remaining && ![...ui.fades.values()].some(f => !f.small);
   const before = app.querySelector('.screen.dash');
@@ -613,6 +616,9 @@ function restoreFocus(selector) {
 function render() {
   rememberEditorFocus();
   const keep = captureFocus();
+  // The checklist floats over the dashboard only. Add task covers it, so it can't be reached behind the sheet.
+  const onDash = !ui.loading && !!ui.state?.ready && (!ui.sheet || ui.sheet === 'add');
+  syncChecklist(ui.state, { visible: onDash, blocked: ui.sheet === 'add' });
   const pinTyping = document.activeElement?.id === 'pin-input';
   if (ui.loading) {
     renderWait('Home chores', 'Loading today’s cards.');
@@ -837,6 +843,25 @@ bindTasks(app, {
   isBusy: savingNow,
   setBusy(value) { ui.busy = value; },
   flushMissedRefresh
+});
+
+mountChecklist({
+  post: (action) => api('/api/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(action)
+  }),
+  setState(next) {
+    // A chore save in flight wins. Its own refresh brings the checklist change along.
+    if (savingNow()) { ui.missedRefresh = true; return; }
+    if (next.today !== ui.state?.today) ui.fades.clear();
+    forgetStaleUndo(next);
+    ui.state = overlayLocal(next);
+    render();
+  },
+  onAuth: signedOut,
+  showToast(message) { showToast(message); render(); },
+  onLayout: scheduleChoiceSplits
 });
 
 render();

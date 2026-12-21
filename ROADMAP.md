@@ -29,6 +29,15 @@ Home Chore Dashboard is a wall touchscreen that shows only today’s chores, one
 - **Undo** shows in the header for 6 seconds after either one.
 - **One-tap mode:** an optional setting that skips the two buttons, so a single touch marks a chore done.
 
+### Checklist (added at the owner's request)
+
+- **One-off reminders,** like “clear out the dryer,” kept apart from chores. They aren't scheduled, counted in the daily limit or undone with chores.
+- **Closed,** it is a small 📝 button in the bottom-right corner. A yellow number shows how many items are waiting.
+- **Tap it** to type a reminder, or use the microphone button where the browser supports speech. The keyboard microphone works everywhere.
+- **With items,** it opens into a short list with a checkbox beside each. On wall screens and iPads the cards move left to make room. On phones the list sits along the bottom and the cards scroll above it. Hide shrinks it back to the button on that device.
+- **Checking an item** strikes it through, and it goes away after about a second. Tapping it again before then keeps it. Items stay until they're checked off, across days and on every device.
+- **In the photo frame,** the bare button fades with the header. An open list stays.
+
 ### Background and photo frame
 
 - **With no photos,** the background is a drawn scene that says “No more chores today. You’re free.”

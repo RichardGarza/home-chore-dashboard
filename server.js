@@ -74,10 +74,13 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
 
   const listeners = new Set();
   let version = Date.now();
+  // Checklist changes don't count as "something else changed" for chore Undo, because Undo never touches them.
+  let choreVersion = version;
   // Work on a copy and swap it in only once it is saved, so an error can't leave half a change behind.
-  const commit = (change) => {
+  const commit = (change, notesOnly = false) => {
     const next = structuredClone(state), result = change(next);
     storage.save(next); state = next; version++;
+    if (!notesOnly) choreVersion = version;
     for (const res of listeners) res.write(`data: ${version}\n\n`);
     return result;
   };
@@ -92,7 +95,7 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
     // Older saved homes may lack postpone counts or the priority switch. Fill those in for the screens.
     const tasks = (rest.tasks || []).map((task) => ({ ...task, pushed: Number.isInteger(task.pushed) && task.pushed > 0 ? task.pushed : 0 }));
     const settings = { ...rest.settings, priority: rest.settings?.priority !== false };
-    return { ...rest, tasks, settings, today: t, plan: state.ready ? plan(state, t) : [], load: weeklyLoad(state), canUndo: !!undo, volatile, version, secured: !!passcode };
+    return { ...rest, tasks, settings, notes: Array.isArray(rest.notes) ? rest.notes : [], today: t, plan: state.ready ? plan(state, t) : [], load: weeklyLoad(state), canUndo: !!undo, volatile, version, choreVersion, secured: !!passcode };
   };
 
   // Sign-in: one household PIN, remembered on each device by a signed cookie.
@@ -162,8 +165,9 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
           throw new BadInput('That card already changed. Refreshing today’s chores.');
         }
         // Undo is tied to the version this device just saved, so a later change on another device cannot be reversed by accident.
-        if (a?.type === 'undo' && a.version !== version) throw new BadInput('Something else changed. Undo is no longer available.');
-        const result = commit((s) => { if (a?.type === 'setup' && a.tz) apply({ ...s, ready: true }, { type: 'settings', tz: a.tz }, t); return apply(s, a, dayNumber(clock(), s.settings.tz)); });
+        if (a?.type === 'undo' && a.version !== choreVersion) throw new BadInput('Something else changed. Undo is no longer available.');
+        const notesOnly = a?.type === 'addNote' || a?.type === 'checkNote';
+        const result = commit((s) => { if (a?.type === 'setup' && a.tz) apply({ ...s, ready: true }, { type: 'settings', tz: a.tz }, t); return apply(s, a, dayNumber(clock(), s.settings.tz)); }, notesOnly);
         return send(res, 200, { ...view(), result });
       }
       if (p === '/api/events' && m === 'GET') {
