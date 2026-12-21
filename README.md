@@ -14,7 +14,7 @@ A touch-first wall dashboard that shows today's chores as big cards. Tap a card,
 | Starter chores for each room type | Done |
 | Server: saved data, PIN, live updates, photo storage | Done, tested. JSON saves are flushed and swapped in, 30 daily snapshots are kept, a damaged `home.json` is recovered from the newest good snapshot, and Railway with no volume returns 503 |
 | Dashboard, PIN screen and live updates | Text-forward cards colored by room on a drawn scene (or today's photo) that finished cards reveal, version-checked undo, live updates, and shape-sensitive Done / Do tomorrow choices. Add task is a real sheet with a name, optional room, nine schedules, and voice when the browser supports it |
-| Setup | Local wizard: room questions, live preview, trash day and daily limit. A new home can be created on this computer |
+| Setup | First-time setup asks about bedrooms, a kitchen and bathrooms, then living, dining and other common spaces. Review each room and its chores before choosing trash day and the daily limit. |
 | Settings | 7-day plan with a 1–12 daily limit, tasks by room with rename/reschedule/remove, rooms add/edit/remove, photos, trash day, and postpone priority. Settings save automatically. People stays a later-sprint placeholder. Sharing and time estimates stay off |
 | Photo frame | Add photos in Settings from an iPhone or iPad. Each is shrunk on the device to 2560 px on its long side (about 0.3 to 1.5 MB), saved on this app's volume, and shown one a day with no repeats until all have had a turn. When the last card goes, the photo fills the screen and the header fades after 8 seconds. Folder picking was not built, because the iPad can't open folders |
 | Chore pictures | Drawn in `design/pictures/` and copied to `public/pictures/`. The current cards are text-forward and do not show them |
@@ -34,7 +34,7 @@ Needs Node 20 or newer. There is nothing to install.
 
 ```bash
 npm run dev     # http://localhost:3000, restarts when you save a file
-npm test        # 57 tests
+npm test        # 60 tests
 ```
 
 With no PIN set, only this computer can open the app. To try it on a phone at home, run `APP_PIN=<your PIN> npm run dev` and open the computer's address on port 3000.
@@ -51,6 +51,7 @@ With no PIN set, only this computer can open the app. To try it on a phone at ho
 | `public/photos.js` | Shrinks photos on the device, uploads them, the Photos list in Settings, and the photo behind the cards |
 | `design/pictures/` | Chore pictures, named to match each chore's `pic` value |
 | `test/app.test.js` | Tests for the planner and server |
+| `test/setup.test.js` | First-time room selection, edits and setup limits |
 | `railway.json` | Railway start command and health check |
 | `data/` | Created when the app runs. Never goes to GitHub |
 
@@ -153,3 +154,4 @@ Run one instance with Node 20 or newer. The server listens on the supplied `PORT
 | December 20, 2026 | Redid the look in the house colors with Gabarito and Figtree: room-colored cards on a drawn scene that finished cards reveal, a one-row iPhone header, compact phone cards, and pinned buttons in phone sheets. Checked at 12 sizes with 1 to 12 cards. Behaviour unchanged |
 | December 20, 2026 | Added photos: upload from iPhone or iPad, shrunk on the device, saved on this app's volume, one a day with no repeats, revealed behind finished cards and full screen once chores are done. Clear messages for HEIC, video, damaged and oversized files. Tested with synthetic images only. Real-device checks still open. Tests: 49 |
 | December 20, 2026 | Local review added settings shortcuts, recovery from failed edits and photo loads, long-title fitting, more reliable taps and Undo, and safeguards for setup, scheduling and storage. All 57 Node tests passed. Physical-device and backup checks remain open. |
+| December 20, 2026 | Replaced the combined room count with separate questions. Tested with synthetic homes in 60 Node tests and six Chromium viewport sizes. |

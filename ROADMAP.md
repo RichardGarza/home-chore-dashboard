@@ -39,8 +39,8 @@ Home Chore Dashboard is a wall touchscreen that shows only today’s chores, one
 
 ### First-time setup
 
-1. **How many rooms?** The screen explains that connected rooms count separately. If the living room opens into a smaller front piano room, that’s two rooms.
-2. **For each room,** give it a name and pick a type: bedroom, common area, bathroom or kitchen. Its chores appear beside it as you choose.
+1. **Choose rooms.** Enter bedroom and bathroom counts and choose whether there’s a kitchen. The next screen asks separately about a living room, dining room and common room, plus the number of other common areas. The wizard adds up the selections and accepts 1–20 rooms.
+2. **For each room,** review the suggested name and type and change either as needed. Types include bedroom, common area, bathroom or kitchen. Its chores appear beside it as you choose.
 3. **Bedrooms and common areas** ask about a rug or carpet. Bedrooms also ask about a laundry basket, which adds a weekly laundry chore.
 4. **What day does the trash go out?** This becomes a weekly chore fixed to that day.
 5. **How many chores a day at most?** The app says whether that’s enough for this home, and suggests a number if it isn’t.
@@ -157,7 +157,7 @@ Local Sprint 1 work is in place for iPad and iPhone browser checks: text-forward
 
 ### Sprint 2: Setup and first launch
 
-- [x] Room count, room questions, trash day and daily limit
+- [x] Room selection by type, room details, trash day and daily limit
 - [x] Live preview of the chores each room adds
 - [x] Configure the GitHub remote
 - [ ] Verify Railway service, storage volume and PIN

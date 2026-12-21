@@ -1,33 +1,42 @@
-import { choresFor, HOUSEHOLD, TRASH, DAYS, TYPES, FLOORS, freqName, perWeek } from '/shared/templates.js';
+import { choresFor, HOUSEHOLD, TRASH, DAYS, TYPES, FLOORS, freqName, perWeek } from '../shared/templates.js';
 
 const MAX_ROOMS = 20;
 const MAX_PER_DAY = 12;
 
-const blankRoom = (index) => ({
-  name: `Room ${index + 1}`,
-  type: 'common',
-  floor: 'hard',
-  basket: false
-});
+// Keep room edits attached to their original question when earlier counts change.
+const groups = [
+  { key: 'bedrooms', type: 'bedroom', name: 'Bedroom', question: 'How many bedrooms?', count: 1 },
+  { key: 'kitchen', type: 'kitchen', name: 'Kitchen', question: 'Do you have a kitchen?', count: 1, toggle: true },
+  { key: 'bathrooms', type: 'bathroom', name: 'Bathroom', question: 'How many bathrooms do you have?', count: 1 },
+  { key: 'living', type: 'common', name: 'Living room', question: 'Do you have a living room?', count: 1, toggle: true },
+  { key: 'dining', type: 'common', name: 'Dining room', question: 'Do you have a dining room?', count: 0, toggle: true },
+  { key: 'common', type: 'common', name: 'Common room', question: 'Do you have a common room separate from the living room?', count: 0, toggle: true },
+  { key: 'other', type: 'common', name: 'Other common area', question: 'How many other common areas?', count: 0 }
+];
+const roomDrafts = new Map();
+const roomTotal = () => groups.reduce((sum, group) => sum + group.count, 0);
 
 const draft = {
-  step: 'count',
-  roomCount: 4,
+  step: 'basics',
   roomIndex: 0,
   rooms: [],
   trash: 2,
   max: 4,
   error: '',
   busy: false,
-  started: false
 };
 
 const needsFloor = (room) => room.type === 'bedroom' || room.type === 'common';
 
-function ensureRooms() {
-  const next = [];
-  for (let i = 0; i < draft.roomCount; i++) next.push(draft.rooms[i] ? { ...draft.rooms[i] } : blankRoom(i));
-  draft.rooms = next;
+function buildRooms() {
+  return groups.flatMap(({ key, type, name, count, toggle }) =>
+    Array.from({ length: count }, (_, index) => {
+      const id = `${key}-${index}`;
+      if (!roomDrafts.has(id)) {
+        roomDrafts.set(id, { name: toggle ? name : `${name} ${index + 1}`, type, floor: 'hard', basket: false });
+      }
+      return roomDrafts.get(id);
+    }));
 }
 
 function roomPayload(room) {
@@ -76,24 +85,37 @@ function floorLabel(floor) {
 }
 
 function progressLabel() {
-  if (draft.step === 'count') return 'Rooms';
-  if (draft.step === 'room') return `Room ${draft.roomIndex + 1} of ${draft.roomCount}`;
+  if (draft.step === 'basics') return 'Rooms';
+  if (draft.step === 'living') return 'Living areas';
+  if (draft.step === 'room') return `Room ${draft.roomIndex + 1} of ${draft.rooms.length}`;
   if (draft.step === 'trash') return 'Trash day';
   return 'Daily limit';
 }
 
-function countHtml(esc) {
+function questionHtml({ key, question, count, toggle }) {
+  const controls = toggle
+    ? `<div class="setup-grid">
+        ${['Yes', 'No'].map((label, i) => `<button class="setup-choice${count === 1 - i ? ' on' : ''}" type="button"
+          data-setup="${key}" data-value="${1 - i}" aria-pressed="${count === 1 - i}">${label}</button>`).join('')}
+      </div>`
+    : `<div class="setup-stepper">
+        <button class="setup-step" type="button" data-setup="${key}" data-value="down" aria-label="Fewer ${key === 'other' ? 'other common areas' : key}" ${count === 0 ? 'disabled' : ''}>−</button>
+        <output class="setup-count" aria-live="polite">${count}</output>
+        <button class="setup-step" type="button" data-setup="${key}" data-value="up" aria-label="More ${key === 'other' ? 'other common areas' : key}" ${count === MAX_ROOMS ? 'disabled' : ''}>+</button>
+      </div>`;
+  return `<fieldset class="setup-choices setup-question"><legend>${question}</legend>${controls}</fieldset>`;
+}
+
+function questionsHtml() {
+  const living = draft.step === 'living';
+  const total = roomTotal();
   return `<div class="setup-copy">
       <p class="setup-kicker">First-time setup</p>
-      <h1>How many rooms?</h1>
-      <p>Connected rooms count separately. If the living room opens into a smaller front piano room, that’s two rooms.</p>
+      <h1>${living ? 'Living areas' : 'Your home'}</h1>
+      <p>${living ? 'Count each space once. Other common areas could include an office or playroom.' : 'Choose what you have. You can set a count to zero. Living areas come next.'}</p>
     </div>
-    <div class="setup-stepper" role="group" aria-label="Room count">
-      <button class="setup-step" type="button" data-setup="count-down" aria-label="Fewer rooms">−</button>
-      <div class="setup-count" aria-live="polite">${draft.roomCount}</div>
-      <button class="setup-step" type="button" data-setup="count-up" aria-label="More rooms">+</button>
-    </div>
-    <p class="setup-hint">You can add or change rooms later. This home can have up to ${MAX_ROOMS} rooms.</p>`;
+    ${(living ? groups.slice(3) : groups.slice(0, 3)).map(questionHtml).join('')}
+    ${living ? `<p role="status">${total} of ${MAX_ROOMS} rooms selected. You can name each one next.</p>` : ''}`;
 }
 
 function roomHtml(esc) {
@@ -180,21 +202,20 @@ function previewHtml(esc) {
       ${previewList(esc, chores, 'Add rooms to see the starter list.')}
     </aside>`;
   }
+  const selected = draft.step === 'basics' ? groups.slice(0, 3) : groups;
   return `<aside class="setup-preview">
-    <p class="setup-kicker">What happens next</p>
-    <h2>Each room gets a starter list</h2>
-    <p class="setup-preview-meta">Kitchen, bathroom, bedroom and common-area chores fill in as you choose. You can rename or change them later.</p>
+    <p class="setup-kicker">Your rooms</p>
+    <h2>Room list</h2>
+    <p class="setup-preview-meta">Each room gets its own starter chores. You can change names and room types next.</p>
     <ul class="setup-chores">
-      <li><span>Kitchen</span><small>Counters, stove, sink and more</small></li>
-      <li><span>Bathroom</span><small>Toilet, sink, tub and floor</small></li>
-      <li><span>Bedroom</span><small>Sheets, dust, floor and laundry</small></li>
-      <li><span>Common area</span><small>Dust, floor and seating</small></li>
+      ${selected.filter(group => group.count).map(group =>
+        `<li><span>${group.name}</span><small>× ${group.count}</small></li>`).join('')}
     </ul>
   </aside>`;
 }
 
 function bodyHtml(esc) {
-  if (draft.step === 'count') return countHtml(esc);
+  if (draft.step === 'basics' || draft.step === 'living') return questionsHtml();
   if (draft.step === 'room') return roomHtml(esc);
   if (draft.step === 'trash') return trashHtml(esc);
   return limitHtml(esc);
@@ -202,16 +223,15 @@ function bodyHtml(esc) {
 
 function nextLabel() {
   if (draft.step === 'limit') return draft.busy ? 'Saving…' : 'Start today’s chores';
-  if (draft.step === 'room' && draft.roomIndex === draft.roomCount - 1) return 'Trash day';
+  if (draft.step === 'room' && draft.roomIndex === draft.rooms.length - 1) return 'Trash day';
   return 'Next';
 }
 
 function canGoBack() {
-  return draft.step !== 'count';
+  return draft.step !== 'basics' && !draft.busy;
 }
 
 export function setupHtml(esc) {
-  ensureRooms();
   return `<section class="screen setup">
     <header class="setup-top">
       <div class="brand">Home chores</div>
@@ -243,8 +263,12 @@ function validateRoom() {
 
 function goNext() {
   draft.error = '';
-  if (draft.step === 'count') {
-    ensureRooms();
+  if (draft.step === 'basics') { draft.step = 'living'; return; }
+  if (draft.step === 'living') {
+    const total = roomTotal();
+    if (!total) { draft.error = 'Choose at least one room. Go back for bedrooms, a kitchen or bathrooms.'; return; }
+    if (total > MAX_ROOMS) { draft.error = `Choose up to ${MAX_ROOMS} rooms. Remove ${total - MAX_ROOMS} to continue.`; return; }
+    draft.rooms = buildRooms();
     draft.step = 'room';
     draft.roomIndex = 0;
     return;
@@ -253,7 +277,7 @@ function goNext() {
     const problem = validateRoom();
     if (problem) { draft.error = problem; return; }
     currentRoom().name = currentRoom().name.trim();
-    if (draft.roomIndex < draft.roomCount - 1) draft.roomIndex += 1;
+    if (draft.roomIndex < draft.rooms.length - 1) draft.roomIndex += 1;
     else draft.step = 'trash';
     return;
   }
@@ -263,9 +287,10 @@ function goNext() {
 function goBack() {
   draft.error = '';
   if (draft.step === 'limit') { draft.step = 'trash'; return; }
-  if (draft.step === 'trash') { draft.step = 'room'; draft.roomIndex = draft.roomCount - 1; return; }
+  if (draft.step === 'trash') { draft.step = 'room'; draft.roomIndex = draft.rooms.length - 1; return; }
   if (draft.step === 'room' && draft.roomIndex > 0) { draft.roomIndex -= 1; return; }
-  if (draft.step === 'room') draft.step = 'count';
+  if (draft.step === 'room') draft.step = 'living';
+  else if (draft.step === 'living') draft.step = 'basics';
 }
 
 async function submitSetup(api) {
@@ -283,7 +308,6 @@ async function submitSetup(api) {
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone
       })
     });
-    draft.started = false;
     return state;
   } catch (error) {
     draft.error = error.message || 'Setup didn’t save. Try again.';
@@ -301,8 +325,13 @@ export function bindSetup(app, { esc, api, render, onReady, onAuth }) {
     const button = event.target.closest('[data-setup]');
     if (!button || !app.contains(button)) return;
     const action = button.dataset.setup;
-    if (action === 'count-down') draft.roomCount = Math.max(1, draft.roomCount - 1);
-    else if (action === 'count-up') draft.roomCount = Math.min(MAX_ROOMS, draft.roomCount + 1);
+    if (draft.busy || button.disabled) return;
+    const group = groups.find(item => item.key === action);
+    if (group) {
+      const value = button.dataset.value;
+      group.count = group.toggle ? Number(value) : Math.min(MAX_ROOMS, Math.max(0, group.count + (value === 'up' ? 1 : -1)));
+      draft.error = '';
+    }
     else if (action === 'type') currentRoom().type = button.dataset.value;
     else if (action === 'floor') currentRoom().floor = button.dataset.value;
     else if (action === 'basket') currentRoom().basket = button.dataset.value === 'yes';
@@ -339,9 +368,10 @@ export function bindSetup(app, { esc, api, render, onReady, onAuth }) {
       render();
       return;
     }
+    const pending = submitSetup(api);
     render();
     try {
-      const state = await submitSetup(api);
+      const state = await pending;
       onReady(state);
     } catch (error) {
       if (error.status === 401) onAuth();
@@ -368,8 +398,20 @@ export function showSetup(app, esc) {
   const start = keepName ? active.selectionStart : 0;
   const end = keepName ? active.selectionEnd : 0;
   const restore = keepName ? '' : focusKey(active);
-  draft.started = true;
+  const page = draft.step + draft.roomIndex;
+  const samePage = app.querySelector('.setup')?.dataset.page === page;
+  const scroll = app.querySelector('.setup')?.scrollTop || 0;
   app.innerHTML = setupHtml(esc);
+  const screen = app.querySelector('.setup');
+  screen.dataset.page = page;
+  if (!samePage) {
+    window.scrollTo(0, 0);
+    const title = screen.querySelector('h1');
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+    return;
+  }
+  screen.scrollTop = scroll;
   if (keepName) {
     const input = document.getElementById('setup-room-name');
     if (input) {
@@ -381,10 +423,10 @@ export function showSetup(app, esc) {
   if (restore) {
     const next = app.querySelector(restore);
     if (next && !next.disabled) {
-      next.focus();
+      next.focus({ preventScroll: true });
       return;
     }
   }
   if (draft.step === 'room') document.getElementById('setup-room-name')?.focus();
-  else app.querySelector('.setup-actions .solid')?.focus();
+  else app.querySelector('.setup-actions .solid')?.focus({ preventScroll: true });
 }
