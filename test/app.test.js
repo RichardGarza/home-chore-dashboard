@@ -1,3 +1,4 @@
+import { choreTitle, choresFor, FLOORS } from '../shared/templates.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -134,6 +135,10 @@ test('the daily limit can be set anywhere from 1 to 12', () => {
 const finishOpen = (s, d) => { startDay(s, d); for (const x of s.day.slots.slice()) if (x.status === 'open') apply(s, { type: 'done', id: x.id }, d); };
 const kitchen = (max = 4) => { const s = emptyState(); apply(s, { type: 'setup', rooms: [{ name: 'Kitchen', type: 'kitchen' }], max, trash: 2 }, T); return s; };
 const arrangeThursdayLight = (s) => {
+  // Two flexible tasks per non-Thursday, independent of starter list size.
+  for (let n = s.tasks.filter(t => t.fix == null).length; n < 12; n++) {
+    apply(s, { type: 'addTask', name: 'Test chore ' + n, every: 14 }, T);
+  }
   const flex = s.tasks.filter((t) => t.fix == null);
   let i = 0;
   for (let d = 0; d < 7; d++) if (d !== 3) for (let n = 0; n < 2 && i < flex.length; n++) flex[i++].due = T + d;
@@ -577,7 +582,7 @@ test('one photo a day, and none repeats until every photo has had a turn', () =>
 test('the photo list has a ceiling', () => {
   const s = home();
   for (let i = 0; i < MAX_PHOTOS; i++) addPhoto(s, `p${i}`, T);
-  assert.throws(() => addPhoto(s, 'one-more', T), /up to 200 photos/);
+  assert.throws(() => addPhoto(s, 'one-more', T), /up to 31 photos/);
   assert.equal(pickPhoto(s, T), s.photo.id);
 });
 test('photo files are checked for format before saving', () => {
@@ -721,4 +726,127 @@ test('photo deletion preserves the file on save failure and reports failed clean
   const result = await (await remove()).json();
   assert.match(result.warning, /still on the storage volume/);
   assert.deepEqual(result.photos, []);
+});
+
+test('explicit hardwood and mixed floors keep legacy choices and schedules intact', () => {
+  assert.equal(new Map(FLOORS).get('rug'), 'Rug');
+  for (const type of ['bedroom', 'common', 'kitchen', 'bathroom']) {
+    const list = floor => choresFor({ type, floor }).map(t => [t.name, t.every]);
+    assert.deepEqual(list('hard'), list('hardwood'));
+    assert.deepEqual(list('rug'), list('hardwood-rug'));
+    assert.ok(list('hardwood-rug').some(([name, days]) => name === 'Vacuum the rug' && days === 7));
+    assert.ok(list('hardwood-rug').some(([name]) => name.includes('floor')));
+    assert.ok(!list('none').some(([name]) => /rug|floor|sweep|carpet/.test(name)));
+  }
+  const s = home(), room = s.rooms[1], before = structuredClone(s.tasks);
+  assert.equal(room.floor, 'rug');
+  apply(s, { type: 'saveRoom', room: { ...room, floor: 'hardwood-rug' } }, T);
+  assert.deepEqual(s.tasks, before);
+  assert.equal(room.floor, 'hardwood-rug');
+});
+
+test('laundry titles distinguish rooms across the whole home without renaming tasks', () => {
+  const s = emptyState();
+  apply(s, { type: 'setup', rooms: ['Master Bedroom', 'Nursery'].map(name =>
+    ({ name, type: 'bedroom', floor: 'hardwood-rug', basket: true })), max: 4, trash: 1 }, T);
+  const laundry = s.tasks.filter(t => t.name === 'Do the laundry');
+  assert.deepEqual(laundry.map(t => choreTitle(s, t)), ['Do the master bedroom laundry', 'Do the nursery laundry']);
+  apply(s, { type: 'saveRoom', room: { ...s.rooms[1], name: 'Room B' } }, T);
+  assert.equal(choreTitle(s, laundry[1]), 'Do the Room B laundry');
+  assert.equal(laundry[1].name, 'Do the laundry');
+  assert.equal(choreTitle(s, { ...laundry[1], name: 'Wash towels' }), 'Wash towels');
+  assert.equal(choreTitle(s, { ...laundry[1], room: 0 }), 'Do the laundry');
+});
+
+test('new homes omit retired defaults while saved chores and custom frequencies survive', () => {
+  const names = ['Test the smoke alarms', 'Clean the gutters', 'Clean the dryer vent', 'Degrease the range hood'];
+  const s = kitchen();
+  assert.ok(!s.tasks.some(t => names.includes(t.name)));
+  for (const name of names) s.tasks.push({ ...s.tasks[0], id: s.nextId++, name, every: 91, room: name.includes('hood') ? s.rooms[0].id : 0 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-'));
+  createStore(dir).save(s);
+  const saved = createStore(dir).getState();
+  assert.deepEqual(saved.tasks, s.tasks);
+  apply(saved, { type: 'saveRoom', room: { ...saved.rooms[0], floor: 'hardwood-rug' } }, T);
+  assert.deepEqual(saved.tasks.filter(t => names.includes(t.name)).map(t => t.every), [91, 91, 91, 91]);
+});
+
+test('finishing from tomorrow clears the pin, respects today, and supports Undo', () => {
+  const s = home(), id = s.day.slots[0].id;
+  apply(s, { type: 'later', id }, T);
+  const postponed = structuredClone(s.tasks);
+  const done = { type: 'done', fromLater: true, id, day: T };
+  assert.throws(() => apply(s, { ...done, day: T - 1 }, T), /changed/);
+  apply(s, done, T);
+  const t = s.tasks.find(t => t.id === id);
+  assert.equal(t.last, T);
+  assert.equal(t.due, T + t.every);
+  assert.equal(t.pin, null);
+  assert.equal(t.pushed, 0);
+  assert.ok(!plan(s, T)[1].includes(id));
+  assert.throws(() => apply(s, done, T), /changed/);
+  apply(s, { type: 'undo' }, T);
+  assert.deepEqual(s.tasks, postponed);
+  assert.equal(s.day.slots[0].status, 'later');
+  startDay(s, T + 1);
+  assert.equal(s.day.slots[0].status, 'open');
+  assert.throws(() => apply(s, done, T + 1), /changed/);
+});
+
+test('31 photos shuffle through two complete rounds and hold the same pick after restarts', () => {
+  assert.equal(MAX_PHOTOS, 31);
+  let s = home();
+  for (let i = 0; i < 31; i++) addPhoto(s, 'image-' + i, T);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-'));
+  const seen = [];
+  for (let d = T; d < T + 62; d++) {
+    startDay(s, d);
+    seen.push(s.photo.id);
+    if (d % 7 === 0) {
+      createStore(dir).save(s);
+      s = createStore(dir).getState();
+    }
+    assert.equal(pickPhoto(s, d), seen.at(-1));
+  }
+  for (const round of [seen.slice(0, 31), seen.slice(31)]) {
+    assert.deepEqual(new Set(round), new Set(s.photos));
+    assert.notDeepEqual(round, s.photos);
+  }
+  assert.notEqual(seen[30], seen[31]);
+});
+
+for (const n of [31, 35]) test('safe swap with ' + n + ' photos, including rollback and stale retries', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-'));
+  const store = createStore(dir), s = home(), original = jpeg(), replacement = jpeg(1234, 1024);
+  const files = path.join(dir, 'photos');
+  fs.mkdirSync(files);
+  s.photos = Array.from({ length: n }, () => crypto.randomUUID());
+  for (const id of s.photos) fs.writeFileSync(path.join(files, id + '.jpg'), original);
+  const first = pickPhoto(s, T);
+  store.save(s);
+  const { srv, url } = await boot({ store, clock: () => new Date(T * 864e5 + 432e5), photoTotalBytes: n * original.length });
+  t.after(() => { srv.closeAllConnections(); srv.close(); });
+  const swap = body => fetch(url + '/api/photos/' + first, { method: 'PUT', body });
+  const originalFile = path.join(files, first + '.jpg');
+  assert.equal((await fetch(url + '/api/photos', { method: 'POST', body: original })).status, 400);
+  assert.equal((await swap(Buffer.from('bad'))).status, 400);
+  assert.equal((await swap(jpeg(200, 150, 2000))).status, 400);
+  const save = store.save;
+  store.save = () => { throw Object.assign(new Error(), { code: 'ENOSPC' }); };
+  assert.equal((await swap(replacement)).status, 503);
+  assert.deepEqual(fs.readFileSync(originalFile), original);
+  assert.equal(fs.readdirSync(files).length, n);
+  assert.deepEqual(createStore(dir).getState().photos, s.photos);
+  store.save = next => { assert.ok(fs.existsSync(originalFile)); save(next); };
+  const response = await swap(replacement);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.photos.length, n);
+  assert.equal(result.photo.id, result.result.id);
+  assert.ok(!result.photoSeen.includes(first));
+  assert.ok(!fs.existsSync(originalFile));
+  assert.equal((await swap(replacement)).status, 400);
+  assert.equal(fs.readdirSync(files).length, n);
+  assert.deepEqual(fs.readFileSync(path.join(files, result.result.id + '.jpg')), replacement);
+  assert.deepEqual(createStore(dir).getState().photos, result.photos);
 });

@@ -87,3 +87,25 @@ test('over-limit selections are rejected without truncating the draft', async ()
   assert.match(html(), /Room 1 of 20/);
   assert.equal(requests.length, 0);
 });
+
+test('mixed floors are selectable on bedrooms and living rooms, and preview copy omits weekly totals', async () => {
+  const { click, next, html, requests } = await wizard();
+  click('kitchen', '0');
+  click('bathrooms', 'down');
+  await next();
+  await next();
+  for (const label of ['Bedroom 1', 'Living room']) {
+    assert.ok(html().includes(label));
+    for (const choice of ['Hard floor', 'Carpet', 'Rug', 'Hardwood', 'Hardwood + rug']) assert.ok(html().includes('>' + choice + '</button>'));
+    click('floor', 'hardwood-rug');
+    assert.match(html(), /Vacuum the rug/);
+    assert.match(html(), /Sweep the floor/);
+    assert.match(html(), /Mop the floor/);
+    await next();
+  }
+  assert.doesNotMatch(html(), /chores a week/);
+  await next();
+  assert.doesNotMatch(html(), /enough for this home|chores a week/);
+  await next();
+  assert.deepEqual(requests[0].rooms.map(room => room.floor), ['hardwood-rug', 'hardwood-rug']);
+});

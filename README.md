@@ -34,7 +34,7 @@ Needs Node 20 or newer. There is nothing to install.
 
 ```bash
 npm run dev     # http://localhost:3000, restarts when you save a file
-npm test        # 60 tests
+npm test        # 68 tests
 ```
 
 With no PIN set, only this computer can open the app. To try it on a phone at home, run `APP_PIN=<your PIN> npm run dev` and open the computer's address on port 3000.
@@ -65,7 +65,8 @@ The server also serves `shared/`, so the setup screen can import `/shared/templa
 | `GET /api/state` | Everything a screen needs |
 | `POST /api/action` `{type, ...}` | Makes one change and returns the new state, plus `result` |
 | `GET /api/events` | Live updates. Reload the state when a new number arrives |
-| `POST /api/photos` | Adds one photo. Send JPEG only, up to 10 MB. The screens shrink photos first. `result` has the photo's `id`, `width`, `height` and `bytes`. The server checks JPEG headers and the end marker. It rejects raw HEIC, PNG, video and common truncation errors. It does not decode every pixel. Up to 200 photos and 300 MB in all |
+| `POST /api/photos` | Adds one photo. Send JPEG only, up to 10 MB. The screens shrink photos first. `result` has the photo's `id`, `width`, `height` and `bytes`. The server checks JPEG headers and the end marker. It rejects raw HEIC, PNG, video and common truncation errors. It does not decode every pixel. Up to 31 photos per home and 300 MiB in all |
+| `PUT /api/photos/<id>` | Swap one JPEG, including at or above the cap. Save the new file and state before removing the old file. Check the response for a cleanup warning. |
 | `GET /photos/<id>`, `DELETE /api/photos/<id>` | Shows or removes a photo |
 | `GET /health` | For Railway |
 
@@ -87,7 +88,7 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 | Type | Fields |
 | --- | --- |
 | `setup` | `rooms: [{name, type, floor, basket}]`, `max`, `trash`, `tz` |
-| `done`, `later` | `id` |
+| `done`, `later` | `id`. To finish a postponed chore today, send `done` with `fromLater: true` and `day` equal to the home’s current day number. |
 | `undo` | `version`, the state version returned by the change being undone. A stale version is refused so another device’s newer change stays put |
 | `addTask` | `name`, `every`, and optionally `room`, `who`, `min`. `result.firstUp` is days from today |
 | `editTask` | `id`, `name`, `room`, `who`, `min`, `every`. Leave out `every` to keep the schedule, trash included |
@@ -104,7 +105,7 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 - **Behind the cards:** a drawn sky, sun and hills, or today's photo. Finished cards reveal it. With no photos, "No more chores today. You're free." rises in when the last card goes. With photos, the frame opens out to fill the screen. When postpone priority colors are on, 1, 2 and 3+ postpones lean orange; 3+ may blink unless reduced motion is on.
 - **Card layout:** 1 fills the screen, 2 split it, 3 sit side by side, 4 make a 2 by 2 grid, 5 or more add a column. On a phone they stack. Cards fill the screen for 1 to 12 chores. The 16-tile layout was not adopted.
 - **The two choices open on the card itself,** as two halves: Done and Do tomorrow. Square or wider cards split left and right. Clearly taller cards split top and bottom. A second tap in the same spot is ignored for a quarter second, so a double tap can't finish a chore by accident. A deliberate tap on Done or Do tomorrow still counts.
-- **Timing:** choices appear within 0.1 seconds. After Done, green shows for about 0.25 seconds and the fade takes about 0.45. Change the screen first and save in the background. If the save fails, bring the card back and say so.
+- **Timing:** choices appear within 0.1 seconds. Done shows “Good job!” and fades the tile over 2.5 seconds. Postponing takes 0.45 seconds. Reduced motion skips both animations. Change the screen first and save in the background. If the save fails, bring the card back and say so.
 - Nothing red, no overdue counts, no streaks.
 
 ## Put it online
@@ -118,6 +119,11 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 Run one instance with Node 20 or newer. The server listens on the supplied `PORT`. Check both `/health` and its `storage.ok` field. HTTP 200 alone does not confirm storage or sign-in readiness. Check the service’s automatic deployment settings before pushing.
 
 ## Notes and decisions
+
+- Today opens by default. My Week shows the remaining chores in the seven-day plan starting today. The bottom-left Pushed to tomorrow menu lets you finish a postponed chore today or leave it for tomorrow. It fades with the header in frame mode.
+- Every room can have optional laundry and a floor choice. Hard floor, Rug and Carpet retain their old schedules. Hardwood and Hardwood + rug are separate saved choices. No floor chores omits floor starters. Multiple rooms with “Do the laundry” get distinct display titles without changing stored chore names.
+- New homes omit smoke-alarm tests, gutter cleaning, dryer vent cleaning and range hood degreasing. Saved chores remain. Plan safety maintenance separately.
+- Existing collections over 31 photos stay intact. Users can swap one at a time or remove photos. New additions require fewer than 31. The picker accepts any orientation. Each day the frame picks from unseen photos until the round is complete. Swapping today’s photo updates the frame immediately.
 
 - The daily limit counts postponed chores and trash, so no day goes over it. The current maximum is 12 chores a day. Whether that cap should be 16 is under review; the default stays 12. The 16-tile layout was not adopted.
 - The weekly planner spreads chores across the week, keeps each chore close to its nearest due date, and preserves trash weekday and explicit postpones.
@@ -155,3 +161,4 @@ Run one instance with Node 20 or newer. The server listens on the supplied `PORT
 | December 20, 2026 | Added photos: upload from iPhone or iPad, shrunk on the device, saved on this app's volume, one a day with no repeats, revealed behind finished cards and full screen once chores are done. Clear messages for HEIC, video, damaged and oversized files. Tested with synthetic images only. Real-device checks still open. Tests: 49 |
 | December 20, 2026 | Local review added settings shortcuts, recovery from failed edits and photo loads, long-title fitting, more reliable taps and Undo, and safeguards for setup, scheduling and storage. All 57 Node tests passed. Physical-device and backup checks remain open. |
 | December 20, 2026 | Replaced the combined room count with separate questions. Tested with synthetic homes in 60 Node tests and six Chromium viewport sizes. |
+| December 20, 2026 | Added floor choices, room-aware laundry titles, a 2.5-second finish fade, postponed mini cards, My Week and photo swaps. Updated new-home defaults and removed weekly estimate text. Synthetic Node tests passed (68). |

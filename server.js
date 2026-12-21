@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { emptyState, startDay, plan, weeklyLoad, apply, dayNumber, BadInput, addPhoto, removePhoto, needsPhoto, pickPhoto, MAX_PHOTOS } from './shared/planner.js';
+import { emptyState, startDay, plan, weeklyLoad, apply, dayNumber, BadInput, addPhoto, swapPhoto, removePhoto, needsPhoto, pickPhoto, MAX_PHOTOS } from './shared/planner.js';
 import { createStore, openStore } from './store.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -55,13 +55,21 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
     fs.mkdirSync(photoDir, { recursive: true });
     for (const name of fs.readdirSync(photoDir)) if (name.endsWith('.tmp')) fs.rmSync(path.join(photoDir, name), { force: true });
   }
-  const photoBytes = () => (state.photos || []).reduce((sum, id) => { try { return sum + fs.statSync(path.join(photoDir, id + '.jpg')).size; } catch { return sum; } }, 0);
+  const photoBytes = (exclude) => (state.photos || []).filter(id => id !== exclude).reduce((sum, id) => { try { return sum + fs.statSync(path.join(photoDir, id + '.jpg')).size; } catch { return sum; } }, 0);
   // Write the photo beside its final name, flush it, then swap it in, so a crash never leaves half a photo.
   const writePhoto = (file, buf) => {
     const tmp = file + '.tmp', fd = fs.openSync(tmp, 'w');
     try { fs.writeFileSync(fd, buf); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     fs.renameSync(tmp, file);
   };
+  // Only unlink the previous JPEG after the new home.json is durable.
+  function cleanupPhoto(id) {
+    try { fs.rmSync(path.join(photoDir, id + '.jpg'), { force: true }); }
+    catch (error) {
+      console.error('Photo file cleanup failed:', error.code);
+      return 'Removed from the frame, but the file is still on the storage volume.';
+    }
+  }
   let state = storage ? storage.getState() : emptyState();
 
   const listeners = new Set();
@@ -148,8 +156,9 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
       if (p === '/api/state' && m === 'GET') return send(res, 200, view());
       if (p === '/api/action' && m === 'POST') {
         const a = await readJson(req), t = rollover();
+        const expected = a?.type === 'done' && a.fromLater ? 'later' : 'open';
         if ((a?.type === 'done' || a?.type === 'later') &&
-          !state.day.slots.some((slot) => slot.id === a.id && slot.status === 'open')) {
+          !state.day.slots.some((slot) => slot.id === a.id && slot.status === expected)) {
           throw new BadInput('That card already changed. Refreshing today’s chores.');
         }
         // Undo is tied to the version this device just saved, so a later change on another device cannot be reversed by accident.
@@ -162,36 +171,40 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
         res.write(`retry: 3000\ndata: ${version}\n\n`); listeners.add(res);
         return req.on('close', () => listeners.delete(res));
       }
-      if (p === '/api/photos' && m === 'POST') {
-        if ((state.photos || []).length >= MAX_PHOTOS) throw new BadInput(`You can keep up to ${MAX_PHOTOS} photos. Remove some to add more.`);
+      const photo = /^\/(?:api\/)?photos\/([0-9a-f-]{36})$/.exec(p);
+      const replacing = m === 'PUT' && p.startsWith('/api/') && photo?.[1];
+      if ((p === '/api/photos' && m === 'POST') || replacing) {
         const declared = +req.headers['content-length'] || 0;
         if (declared > PHOTO_MAX_BYTES) { req.resume(); throw Object.assign(new BadInput('That photo is too big to upload. Add it from the Photos screen in Settings, which shrinks it first.'), { code: 413 }); }
         let buf;
         try { buf = await read(req, PHOTO_MAX_BYTES); } catch (e) { if (e.code === 413) e.message = 'That photo is too big to upload. Add it from the Photos screen in Settings, which shrinks it first.'; throw e; }
         const size = checkPhoto(buf);
-        if (photoBytes() + buf.length > photoTotalBytes) throw new BadInput('Photo storage is full. Remove some photos to add more.');
+        rollover();
+        if (replacing && !state.photos.includes(replacing)) throw new BadInput('That photo has already changed.');
+        if (!replacing && state.photos.length >= MAX_PHOTOS) throw new BadInput(`You can keep up to ${MAX_PHOTOS} photos. Swap a photo or remove some to add more.`);
+        if (photoBytes(replacing) + buf.length > photoTotalBytes) throw new BadInput('Photo storage is full. Remove some photos to add more.');
         const id = crypto.randomUUID(), file = path.join(photoDir, id + '.jpg');
         try { writePhoto(file, buf); } catch (e) {
           fs.rmSync(file + '.tmp', { force: true });
           if (e.code === 'ENOSPC') throw new BadInput('The storage volume is full. Remove some photos, or make the volume bigger in Railway.');
           throw e;
         }
-        try { commit((s) => addPhoto(s, id, today())); } catch (e) { fs.rmSync(file, { force: true }); throw e; }
-        return send(res, 200, { ...view(), result: { id, ...size, bytes: buf.length } });
+        try {
+          commit(s => replacing ? swapPhoto(s, replacing, id, today()) : addPhoto(s, id, today()));
+        } catch (e) {
+          fs.rmSync(file, { force: true });
+          throw e;
+        }
+        const warning = replacing ? cleanupPhoto(replacing) : undefined;
+        return send(res, 200, { ...view(), warning, result: { id, ...size, bytes: buf.length } });
       }
-      const photo = /^\/(?:api\/)?photos\/([0-9a-f-]{36})$/.exec(p);
       if (photo && (state.photos || []).includes(photo[1])) {
         const f = path.join(photoDir, photo[1] + '.jpg');
         if (m === 'DELETE') {
           // Keep the file available until the updated list is durable.
           commit((s) => removePhoto(s, photo[1], today()));
-          try {
-            fs.rmSync(f, { force: true });
-          } catch (error) {
-            console.error('Photo file cleanup failed:', error.code);
-            return send(res, 200, { ...view(), warning: 'Removed from the frame, but the file is still on the storage volume.' });
-          }
-          return send(res, 200, view());
+          const warning = cleanupPhoto(photo[1]);
+          return send(res, 200, { ...view(), warning });
         }
         if (m === 'GET' && fs.existsSync(f)) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=31536000, immutable' }); return fs.createReadStream(f).on('error', () => res.destroy()).pipe(res); }
       }

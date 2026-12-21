@@ -960,13 +960,18 @@ h1, h2, h3 {
   font-weight: 700;
 }
 
-.photo-remove {
+.photo-buttons {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
-  min-width: 48px;
-  min-height: 48px;
-  padding: 0 14px;
+  inset: auto 4px 4px;
+  display: flex;
+  gap: 4px;
+}
+.photo-buttons button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 14px;
+  padding: 0 2px;
   border: 0;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.92);
@@ -1217,7 +1222,7 @@ h1, h2, h3 {
   .scene { display: none; border-radius: var(--radius); }
   .scene.show, .framed .scene { display: grid; }
   .framed .scene { border-radius: 0; }
-  .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .photo-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
   .scene h2 { font-size: 40px; }
   .scene p { font-size: 24px; }
 
@@ -1291,3 +1296,106 @@ h1, h2, h3 {
 }
 .settings-jumps .ghost { padding-inline: 14px; min-height: 44px; }
 .settings-block h2 { scroll-margin-top: 90px; }
+
+/* The card itself fades. A negative delay keeps simultaneous finishes in sync on redraw. */
+@keyframes finish-card { from { opacity: 1; } to { opacity: 0; } }
+@keyframes praise-pop { from { transform: scale(.85); } to { transform: scale(1); } }
+.card.fading, .postponed .fading {
+  animation: finish-card var(--duration) linear var(--delay) both;
+  pointer-events: none;
+}
+.praise {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--green);
+  color: white;
+  font: 800 clamp(24px, 15cqw, 84px)/1 var(--display);
+}
+.card.done.fading .meta { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .praise { animation: praise-pop .24s ease-out var(--delay) both; }
+}
+
+.postponed {
+  position: relative;
+  flex: none;
+  align-self: flex-start;
+  margin-top: 8px;
+  z-index: 5;
+  transition: opacity .6s;
+}
+.postponed summary {
+  cursor: pointer;
+  padding: 11px 14px;
+  border-radius: 24px;
+  background: var(--sun);
+  font-weight: 700;
+  font-size: 16px;
+  min-height: 46px;
+}
+.postponed summary b {
+  display: inline-block;
+  text-align: center;
+  margin-left: 4px;
+  padding: 2px 7px;
+  border-radius: 20px;
+  color: white;
+  background: var(--ink);
+}
+.postponed ul {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  width: min(380px, calc(100vw - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))));
+  max-height: min(55dvh, 440px);
+  overflow: auto;
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--rinse);
+  box-shadow: 0 6px 32px #10312f40;
+}
+.postponed li, .week li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.postponed li { border-radius: 14px; background: white; font-weight: 700; min-height: 72px; }
+.postponed li + li { margin-top: 6px; }
+.postponed small { display: block; color: var(--ink-soft); margin-bottom: 4px; }
+.postponed li.fading { background: var(--green); color: white; justify-content: center; }
+.postponed .solid { flex: none; padding: 0 16px; }
+.framed.quiet .postponed { opacity: 0; pointer-events: none; }
+.week .top { justify-content: flex-start; }
+.week h1 { font-size: 26px; }
+.week li { padding-inline: 0; border-top: 1px solid var(--line); }
+.week li span { text-align: right; color: var(--ink-soft); }
+.week .settings-block { min-width: 0; }
+@media (max-width: 800px), (max-height: 500px) {
+  .dash .brand { display: none; }
+  .dash .tools { margin-left: auto; }
+  .postponed { margin: 0 0 max(10px, env(safe-area-inset-bottom)); }
+  .praise { font-size: 28px; }
+}
+@media (max-width: 410px) {
+  .dash .tool { padding: 0 8px; font-size: 14px; }
+}
+@media (max-width: 350px) {
+  .dash .tool { padding: 0 5px; font-size: 13px; }
+  .dash .tools { gap: 3px; }
+}
+
+#photo-tip {
+  width: min(92vw, 390px);
+  margin: auto;
+  padding: 22px;
+  border: none;
+  border-radius: 22px;
+  color: var(--ink);
+}
+#photo-tip::backdrop { background: #10312f80; }
+#photo-tip .sheet-actions { margin-top: 18px; }
+#photo-tip .solid { padding: 0 12px; }

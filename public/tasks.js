@@ -32,7 +32,6 @@ const edit = {
 
 let recognition = null;
 
-const needsFloor = (room) => room.type === 'bedroom' || room.type === 'common';
 const weekdayName = (day) => DAYS[(((day + 4) % 7) + 7) % 7];
 
 function whenLabel(state, task) {
@@ -144,19 +143,10 @@ export function addSheetHtml(state, esc) {
   </div>`;
 }
 
-function limitNote(state) {
-  const load = Number(state.load) || 0;
-  const week = Math.round(load * 10) / 10;
-  const enough = state.settings.max * 7 >= load;
-  const suggest = Math.min(MAX_PER_DAY, Math.max(1, Math.ceil(load / 7)));
-  if (enough) return `That’s enough for this home. The list is about ${week} chores a week.`;
-  return `This home needs about ${week} chores a week. Try ${suggest} a day.`;
-}
-
 export function planSectionHtml(state, esc, planDayLabel, taskById) {
   const days = state.plan || [];
   const load = Number(state.load) || 0;
-  const enough = state.settings.max * 7 >= load;
+  const suggest = Math.min(MAX_PER_DAY, Math.ceil(load / 7));
   return `<section class="settings-block" aria-labelledby="plan-heading">
     <h2 id="plan-heading">7-day plan</h2>
     <p>Today and the next six days, up to ${esc(state.settings.max)} chores a day. Changing the limit saves right away.</p>
@@ -171,7 +161,7 @@ export function planSectionHtml(state, esc, planDayLabel, taskById) {
         <button class="step" id="limit-up" type="button" data-s3="max-up" aria-label="More chores a day" ${state.settings.max >= MAX_PER_DAY ? 'disabled' : ''}>+</button>
       </div>
     </div>
-    <p class="limit-note${enough ? '' : ' warn'}" role="status">${esc(limitNote(state))}</p>
+    ${state.settings.max < suggest ? `<p class="limit-note warn" role="status">Try ${suggest} a day.</p>` : ''}
     <ol class="plan-days">
       ${days.map((ids, index) => `<li>
         <strong>${esc(planDayLabel(state, index))}</strong>
@@ -286,19 +276,19 @@ function roomEditorHtml(esc) {
         ${TYPES.map(([value, label]) => `<button class="pick${edit.type === value ? ' on' : ''}" type="button" data-s3="room-type" data-value="${esc(value)}" aria-pressed="${edit.type === value}">${esc(label)}</button>`).join('')}
       </div>
     </fieldset>
-    ${needsFloor(edit) ? `<fieldset class="choice-set">
-      <legend>Rug or carpet?</legend>
+    <fieldset class="choice-set">
+      <legend>Flooring</legend>
       <div class="room-picks">
         ${FLOORS.map(([value, label]) => `<button class="pick${edit.floor === value ? ' on' : ''}" type="button" data-s3="room-floor" data-value="${esc(value)}" aria-pressed="${edit.floor === value}">${esc(label)}</button>`).join('')}
       </div>
-    </fieldset>` : ''}
-    ${edit.type === 'bedroom' ? `<fieldset class="choice-set">
-      <legend>Laundry basket?</legend>
+    </fieldset>
+    <fieldset class="choice-set">
+      <legend>Weekly laundry?</legend>
       <div class="room-picks two">
         <button class="pick${edit.basket ? ' on' : ''}" type="button" data-s3="room-basket" data-value="yes" aria-pressed="${edit.basket}">Yes, add laundry</button>
-        <button class="pick${!edit.basket ? ' on' : ''}" type="button" data-s3="room-basket" data-value="no" aria-pressed="${!edit.basket}">No basket</button>
+        <button class="pick${!edit.basket ? ' on' : ''}" type="button" data-s3="room-basket" data-value="no" aria-pressed="${!edit.basket}">No laundry</button>
       </div>
-    </fieldset>` : ''}
+    </fieldset>
     <p class="form-error" role="alert">${esc(edit.error)}</p>
     ${edit.error && !creating ? '<button class="ghost" type="button" data-s3="discard-edit">Discard unsaved changes</button>' : ''}
     <div class="sheet-actions">
@@ -326,7 +316,7 @@ export function roomsSectionHtml(state, esc) {
       ${state.rooms.map((room) => `<li>
         <button class="task-row" type="button" data-s3="edit-room" data-id="${room.id}" id="room-${room.id}">
           <span>${esc(room.name)}</span>
-          <small>${esc(typeLabel(room.type))}${needsFloor(room) ? ` · ${esc(floorLabel(room.floor))}` : ''}${room.type === 'bedroom' && room.basket ? ' · Laundry' : ''}</small>
+          <small>${esc(typeLabel(room.type))} · ${esc(floorLabel(room.floor || 'hard'))}${room.basket ? ' · Laundry' : ''}</small>
         </button>
       </li>`).join('')}
     </ul>
@@ -379,8 +369,8 @@ function startNewRoom() {
 function roomPayload() {
   const payload = { name: edit.name.trim(), type: edit.type };
   if (edit.kind === 'room') payload.id = edit.id;
-  if (needsFloor(edit)) payload.floor = edit.floor || 'hard';
-  if (edit.type === 'bedroom') payload.basket = !!edit.basket;
+  if (['bedroom', 'common'].includes(edit.type) || edit.floor !== 'hard') payload.floor = edit.floor || 'hard';
+  if (edit.type === 'bedroom' || edit.basket) payload.basket = !!edit.basket;
   return payload;
 }
 
@@ -419,8 +409,8 @@ function roomChanged(room) {
   if (!room) return false;
   if (edit.name.trim() !== room.name) return true;
   if (edit.type !== room.type) return true;
-  if (needsFloor(edit) && (edit.floor || 'hard') !== (room.floor || 'hard')) return true;
-  if (edit.type === 'bedroom' && !!edit.basket !== !!room.basket) return true;
+  if ((edit.floor || 'hard') !== (room.floor || 'hard')) return true;
+  if (!!edit.basket !== !!room.basket) return true;
   return false;
 }
 
@@ -639,8 +629,6 @@ export function bindTasks(app, helpers) {
     if (action === 'new-room') { startNewRoom(); render(); document.getElementById('edit-room-name')?.focus(); return; }
     if (action === 'room-type') {
       edit.type = button.dataset.value;
-      if (edit.type !== 'bedroom') edit.basket = false;
-      if (!needsFloor(edit)) edit.floor = 'hard';
       render();
       if (edit.kind === 'room') queueSave(saveOpenRoom);
       return;

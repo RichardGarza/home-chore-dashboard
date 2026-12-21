@@ -26,8 +26,6 @@ const draft = {
   busy: false,
 };
 
-const needsFloor = (room) => room.type === 'bedroom' || room.type === 'common';
-
 function buildRooms() {
   return groups.flatMap(({ key, type, name, count, toggle }) =>
     Array.from({ length: count }, (_, index) => {
@@ -41,8 +39,8 @@ function buildRooms() {
 
 function roomPayload(room) {
   const payload = { name: room.name.trim(), type: room.type };
-  if (needsFloor(room)) payload.floor = room.floor || 'hard';
-  if (room.type === 'bedroom') payload.basket = !!room.basket;
+  if (['bedroom', 'common'].includes(room.type) || room.floor !== 'hard') payload.floor = room.floor || 'hard';
+  if (room.type === 'bedroom' || room.basket) payload.basket = !!room.basket;
   return payload;
 }
 
@@ -123,7 +121,7 @@ function roomHtml(esc) {
   return `<div class="setup-copy">
       <p class="setup-kicker">${esc(progressLabel())}</p>
       <h1>Name this room</h1>
-      <p>Pick a type and the starter chores appear beside it. Bedrooms and common areas also ask about the floor.</p>
+      <p>Pick a type and the starter chores appear beside it. Choose the floor and whether to add weekly laundry.</p>
     </div>
     <label class="setup-field">
       <span>Room name</span>
@@ -135,26 +133,26 @@ function roomHtml(esc) {
         ${TYPES.map(([value, label]) => `<button class="setup-choice${room.type === value ? ' on' : ''}" type="button" data-setup="type" data-value="${esc(value)}" aria-pressed="${room.type === value}">${esc(label)}</button>`).join('')}
       </div>
     </fieldset>
-    ${needsFloor(room) ? `<fieldset class="setup-choices">
-      <legend>Rug or carpet?</legend>
+    <fieldset class="setup-choices">
+      <legend>Flooring</legend>
       <div class="setup-grid">
         ${FLOORS.map(([value, label]) => `<button class="setup-choice${room.floor === value ? ' on' : ''}" type="button" data-setup="floor" data-value="${esc(value)}" aria-pressed="${room.floor === value}">${esc(label)}</button>`).join('')}
       </div>
-    </fieldset>` : ''}
-    ${room.type === 'bedroom' ? `<fieldset class="setup-choices">
-      <legend>Laundry basket?</legend>
+    </fieldset>
+    <fieldset class="setup-choices">
+      <legend>Weekly laundry?</legend>
       <div class="setup-grid two">
         <button class="setup-choice${room.basket ? ' on' : ''}" type="button" data-setup="basket" data-value="yes" aria-pressed="${room.basket}">Yes, add laundry</button>
-        <button class="setup-choice${!room.basket ? ' on' : ''}" type="button" data-setup="basket" data-value="no" aria-pressed="${!room.basket}">No basket</button>
+        <button class="setup-choice${!room.basket ? ' on' : ''}" type="button" data-setup="basket" data-value="no" aria-pressed="${!room.basket}">No laundry</button>
       </div>
-    </fieldset>` : ''}`;
+    </fieldset>`;
 }
 
 function trashHtml(esc) {
   return `<div class="setup-copy">
       <p class="setup-kicker">Trash day</p>
       <h1>What day does the trash go out?</h1>
-      <p>This becomes a weekly chore fixed to that day. Whole-home chores such as smoke alarms are added with every home.</p>
+      <p>This becomes a weekly chore fixed to that day. Whole-home chores such as changing the air filter are added with every home.</p>
     </div>
     <div class="setup-grid days" role="group" aria-label="Trash day">
       ${DAYS.map((day, index) => `<button class="setup-choice${draft.trash === index ? ' on' : ''}" type="button" data-setup="trash" data-value="${index}" aria-pressed="${draft.trash === index}">${esc(day)}</button>`).join('')}
@@ -165,7 +163,6 @@ function limitHtml(esc) {
   const load = weeklyLoad();
   const enough = draft.max * 7 >= load;
   const suggest = suggestedMax();
-  const week = Math.round(load * 10) / 10;
   return `<div class="setup-copy">
       <p class="setup-kicker">Daily limit</p>
       <h1>How many chores a day at most?</h1>
@@ -176,9 +173,6 @@ function limitHtml(esc) {
       <div class="setup-count" aria-live="polite">${draft.max}</div>
       <button class="setup-step" type="button" data-setup="max-up" aria-label="More chores a day">+</button>
     </div>
-    <p class="setup-note${enough ? '' : ' warn'}" role="status">${enough
-      ? `That’s enough for this home. The starter list is about ${week} chores a week.`
-      : `This home needs about ${week} chores a week. Try ${suggest} a day.`}</p>
     ${enough ? '' : `<button class="setup-choice on" type="button" data-setup="use-suggest">Use ${suggest} a day</button>`}`;
 }
 
@@ -189,7 +183,7 @@ function previewHtml(esc) {
     return `<aside class="setup-preview">
       <p class="setup-kicker">This room adds</p>
       <h2>${esc(room.name || 'This room')}</h2>
-      <p class="setup-preview-meta">${esc(typeLabel(room.type))}${needsFloor(room) ? ` · ${esc(floorLabel(room.floor))}` : ''}${room.type === 'bedroom' && room.basket ? ' · Laundry basket' : ''}</p>
+      <p class="setup-preview-meta">${esc(typeLabel(room.type))} · ${esc(floorLabel(room.floor || 'hard'))}${room.basket ? ' · Laundry basket' : ''}</p>
       ${previewList(esc, chores, 'Choose a room type to see its chores.')}
     </aside>`;
   }
@@ -198,7 +192,7 @@ function previewHtml(esc) {
     return `<aside class="setup-preview">
       <p class="setup-kicker">This home adds</p>
       <h2>${chores.length} starter chores</h2>
-      <p class="setup-preview-meta">About ${Math.round(weeklyLoad() * 10) / 10} chores a week, including trash on ${esc(DAYS[draft.trash])}.</p>
+      <p class="setup-preview-meta">Trash on ${esc(DAYS[draft.trash])}.</p>
       ${previewList(esc, chores, 'Add rooms to see the starter list.')}
     </aside>`;
   }
@@ -341,8 +335,6 @@ export function bindSetup(app, { esc, api, render, onReady, onAuth }) {
     else if (action === 'use-suggest') draft.max = suggestedMax();
     else if (action === 'back') goBack();
     else return;
-    if (action === 'type' && currentRoom().type !== 'bedroom') currentRoom().basket = false;
-    if (action === 'type' && !needsFloor(currentRoom())) currentRoom().floor = 'hard';
     render();
   });
 

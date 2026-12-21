@@ -20,12 +20,12 @@ Home Chore Dashboard is a wall touchscreen that shows only today’s chores, one
 
 ### Dashboard
 
-- **Header:** a slim bar with the app name on the left. Add task and Settings sit at the top right, clear of the cards.
+- **Header:** Today opens by default. My Week on the left shows remaining chores for today and the next six days. Add task and Settings sit at the top right, clear of the cards.
 - **Cards fill the screen.** One chore takes the whole screen, two split it in half, four make a 2 by 2 grid. More than four shrink to fit. Cards fill the screen for 1 to 12 chores. The 16-tile layout was not adopted.
 - **Each card shows** the chore and its room. Current local cards are text-forward and do not show the drawings. It also shows the person’s name when sharing is on.
 - **Tap a card** and two large buttons appear on it: **Done** and **Do tomorrow**. Square or wider cards split left and right. Clearly taller cards split top and bottom. Tapping elsewhere, or waiting 6 seconds, closes them.
-- **Done:** the card turns green, fades out and reveals the background behind it. The other cards stay where they are.
-- **Do tomorrow:** the card fades out and goes to the front of tomorrow’s list. Postpone counts persist. When priority colors are on, 1, 2 and 3+ postpones lean orange; 3+ may blink unless reduced motion is on.
+- **Done:** the card shows “Good job!” in green, fades over 2.5 seconds and reveals the background behind it. The other cards stay where they are.
+- **Do tomorrow:** the card fades out and goes to the front of tomorrow’s list. Open Pushed to tomorrow at bottom left to finish one later today. Postpone counts persist. When priority colors are on, 1, 2 and 3+ postpones lean orange; 3+ may blink unless reduced motion is on.
 - **Undo** shows in the header for 6 seconds after either one.
 - **One-tap mode:** an optional setting that skips the two buttons, so a single touch marks a chore done.
 
@@ -41,9 +41,9 @@ Home Chore Dashboard is a wall touchscreen that shows only today’s chores, one
 
 1. **Choose rooms.** Enter bedroom and bathroom counts and choose whether there’s a kitchen. The next screen asks separately about a living room, dining room and common room, plus the number of other common areas. The wizard adds up the selections and accepts 1–20 rooms.
 2. **For each room,** review the suggested name and type and change either as needed. Types include bedroom, common area, bathroom or kitchen. Its chores appear beside it as you choose.
-3. **Bedrooms and common areas** ask about a rug or carpet. Bedrooms also ask about a laundry basket, which adds a weekly laundry chore.
+3. **Every room** offers flooring and optional weekly laundry. Multiple laundry chores show their room names in the main title.
 4. **What day does the trash go out?** This becomes a weekly chore fixed to that day.
-5. **How many chores a day at most?** The app says whether that’s enough for this home, and suggests a number if it isn’t.
+5. **How many chores a day at most?** The app suggests a higher limit when needed.
 
 The local wizard covers these steps, with a live preview of the chores each room adds. Live deployment is still unverified.
 
@@ -64,7 +64,7 @@ Every settings change **saves by itself** as soon as you make it. A typed task o
 - **7-day plan:** see the whole week and change the daily limit from 1 to 12. The new limit saves right away.
 - **Tasks:** every chore by room. Tap one to rename, reschedule or remove it. Those edits save on change. Assigning a person waits until sharing is turned on.
 - **Rooms:** add, edit or remove rooms. Edits to an existing room save on change. Adding a room stays an explicit Add room action. Running setup again is still later work.
-- **Photos:** add photos from a phone or iPad, see them all, and remove any. Folder picking is not built, because the iPad and iPhone can’t open folders.
+- **Photos:** add photos from a phone or iPad, see them all, swap or remove any. The limit is 31 per home. Existing larger collections keep all their photos. Folder picking is not built, because the iPad and iPhone can’t open folders.
 - **People:** switch sharing on, then name up to 5 people. Chores split evenly until you assign them. This section is still a later-sprint placeholder.
 - **Options:** postpone priority colors live here and default on. Trash day can be changed here, and the new day saves right away. Time estimates and one-tap mode come later.
 
@@ -82,7 +82,7 @@ The weekly planner spreads chores across the week, keeps each chore close to its
 
 The original spreadsheet put all 33 dated chores on Saturdays, up to 13 in one day. This planner fixes that. A five-room home on the starter list needs about 16 chores a week, which fits a limit of 3 or 4 a day.
 
-New homes get staggered start dates, so nobody faces the oven, the gutters and the windows on day one.
+New homes get staggered start dates, so nobody faces the oven and the windows on day one.
 
 ## Starter chores for each room
 
@@ -90,19 +90,20 @@ These schedules fill in by themselves and are only a starting point. They combin
 
 | Room | Every week | Every 2 weeks | Every month or longer |
 | --- | --- | --- | --- |
-| Kitchen | Counters, stove, sink, floor | Microwave | Fridge (monthly), range hood (2 months), oven (6 months) |
+| Kitchen | Counters, stove, sink, floor | Microwave | Fridge (monthly), oven (6 months) |
 | Bathroom | Toilet, sink, floor | Mirror, tub and shower |  |
 | Bedroom | Laundry, if there’s a basket | Sheets | Dust (monthly) |
 | Common area |  | Dust | Couch and chairs (2 months) |
-| Whole home | Trash, on your day |  | Smoke alarms (monthly), air filter (3 months), windows and gutters (6 months), dryer vent (yearly) |
+| Whole home | Trash, on your day |  | Air filter (3 months), windows (6 months) |
 
-Floors in bedrooms and common areas depend on the answer in setup:
+Every room can add weekly laundry. Kitchens and bathrooms default to weekly floor cleaning, with an extra weekly vacuum for rugs. Bedrooms and common areas use the following floor schedules.
 
 | Floor | What gets added |
 | --- | --- |
 | Carpet | Vacuum weekly |
-| Rug on a hard floor | Vacuum the rug weekly, sweep every 2 weeks, mop monthly |
-| Hard floor | Vacuum or sweep every 2 weeks, mop monthly |
+| Rug or Hardwood + rug | Vacuum the rug weekly, sweep every 2 weeks, mop monthly |
+| Hard floor or Hardwood | Vacuum or sweep every 2 weeks, mop monthly |
+| No floor chores | None |
 
 **What the research says**
 

@@ -1,3 +1,4 @@
+import { MAX_PHOTOS } from '../shared/planner.js';
 // Photos for the frame: added from a phone or iPad, shrunk on that device before upload,
 // then shown one a day behind the chores and full screen once they are done.
 
@@ -7,7 +8,7 @@ export const PHOTO_EDGE = 2560;
 export const PHOTO_QUALITY = 0.86;
 const SMALL_EDGE = 1400;
 const MAX_UPLOAD = 9.5 * 1048576;
-const MAX_PHOTOS = 200;
+
 
 const up = {
   busy: false,
@@ -98,6 +99,7 @@ export function photosBusy() {
 }
 
 function statusText(state) {
+  if (up.swap) return up.busy ? 'Swapping photo…' : up.added ? 'Photo swapped.' : 'Swap unsuccessful. Check your photos before retrying.';
   if (up.busy) return `Adding photo ${up.index} of ${up.total}…`;
   if (!up.total) return '';
   const failed = up.total - up.added;
@@ -120,13 +122,22 @@ export function photosSectionHtml(state, esc) {
   const status = statusText(state);
   return `<section class="settings-block" aria-labelledby="photos-heading">
     <h2 id="photos-heading">Photos</h2>
-    <p>A different photo shows each day, and none repeats until every one has had a turn. Finished cards reveal it, and it fills the screen once today’s chores are done.</p>
+    <p>Keep up to ${MAX_PHOTOS} photos. The frame shuffles them daily without repeats until each has had a turn. Finished cards reveal it, and it fills the screen once today’s chores are done.</p>
     <p class="hint">Photos are shrunk on this device before they upload, so they stay sharp on the iPad without filling storage. Location details are removed. Keep your originals. The app’s daily backups cover chores and settings only.</p>
     <div class="photo-actions">
       <button class="solid" id="photo-add" type="button" data-photo="pick" ${up.busy || full ? 'disabled' : ''}>${up.busy ? 'Adding photos…' : 'Add photos'}</button>
       <input class="photo-input" id="photo-input" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
-      <p class="photo-count">${esc(full ? `${photos.length} photos, the most this app keeps` : countText(state))}</p>
+      <p class="photo-count">${esc(full ? `${photos.length} photos. Swap any photo or remove photos to get below ${MAX_PHOTOS} before adding more.` : countText(state))}</p>
     </div>
+    <dialog id="photo-tip" aria-labelledby="tip-title">
+      <h3 id="tip-title">Horizontal photos look best.</h3>
+      <p>Portrait and square photos work too.</p>
+      <p class="swap-warning" hidden>The old photo will be deleted after the new one saves.</p>
+      <div class="sheet-actions">
+        <button class="ghost" type="button" data-photo="cancel">Cancel</button>
+        <button class="solid" type="button" data-photo="choose">Choose photos</button>
+      </div>
+    </dialog>
     <p class="photo-status${up.busy ? ' busy' : ''}" role="status" aria-live="polite">${esc(status)}</p>
     ${up.notes.length ? `<ul class="photo-notes">${up.notes.map((note) => `<li>${esc(note)}</li>`).join('')}</ul>` : ''}
     ${photos.length ? `<ul class="photo-grid">
@@ -140,7 +151,9 @@ export function photosSectionHtml(state, esc) {
                 <button class="ghost" type="button" data-photo="keep" data-id="${esc(id)}" id="photo-keep-${esc(id)}">Keep</button>
                 <button class="solid" type="button" data-photo="remove" data-id="${esc(id)}" ${up.removing === id ? 'disabled' : ''}>Remove</button>
               </div>`
-            : `<button class="photo-remove" type="button" data-photo="ask" data-id="${esc(id)}" id="photo-ask-${esc(id)}" aria-label="Remove photo ${index + 1}">Remove</button>`}
+            : `<div class="photo-buttons">
+                <button type="button" data-photo="swap" data-id="${esc(id)}" aria-label="Swap photo ${index + 1}" ${up.busy ? 'disabled' : ''}>Swap</button>
+                <button class="photo-remove" type="button" data-photo="ask" data-id="${esc(id)}" id="photo-ask-${esc(id)}" aria-label="Remove photo ${index + 1}">Remove</button></div>`}
         </li>`;
       }).join('')}
     </ul>` : ''}
@@ -149,10 +162,11 @@ export function photosSectionHtml(state, esc) {
 
 let helpers = null;
 
-async function addFiles(files) {
+async function addFiles(files, swap = null) {
   const { api, render, setState, onAuth, setFocus, setBusy, flushMissedRefresh, getState } = helpers;
   const list = [...files];
   if (!list.length) return;
+  up.swap = swap;
   up.busy = true;
   up.total = list.length;
   up.index = 0;
@@ -169,7 +183,7 @@ async function addFiles(files) {
     up.index += 1;
     status();
     const room = MAX_PHOTOS - (getState()?.photos || []).length;
-    if (room <= 0) { up.notes.push(`${label(file)} wasn’t added. This app keeps up to ${MAX_PHOTOS} photos.`); continue; }
+    if (!swap && room <= 0) { up.notes.push(`${label(file)} wasn’t added. This app keeps up to ${MAX_PHOTOS} photos.`); continue; }
     let shrunk;
     try {
       shrunk = await shrinkPhoto(file);
@@ -179,8 +193,9 @@ async function addFiles(files) {
     }
     setBusy(true);
     try {
-      const next = await api('/api/photos', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: shrunk.blob });
+      const next = await api(swap ? `/api/photos/${encodeURIComponent(swap)}` : '/api/photos', { method: swap ? 'PUT' : 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: shrunk.blob });
       setState(next);
+      if (next.warning) up.notes.push(next.warning);
       up.added += 1;
       if (shrunk.small) up.notes.push(`${label(file)} is small (${shrunk.width} × ${shrunk.height}), so it may look soft full screen.`);
     } catch (error) {
@@ -227,6 +242,7 @@ async function removePhoto(id) {
 
 export function resetPhotos() {
   if (up.busy) return;
+  up.swap = null;
   up.total = 0;
   up.added = 0;
   up.notes = [];
@@ -242,10 +258,24 @@ export function bindPhotos(app, given) {
     const button = event.target.closest('[data-photo]');
     if (!button || !app.contains(button) || button.disabled) return;
     const action = button.dataset.photo;
-    if (action === 'pick') {
-      if (up.busy) return;
+    if (up.busy || up.removing) return;
+    const tip = document.getElementById('photo-tip');
+    if (action === 'swap' || action === 'pick') {
+      const swap = action === 'swap';
+      tip.dataset.replace = swap ? button.dataset.id : '';
+      tip.querySelector('.swap-warning').hidden = !swap;
+      tip.querySelector('[data-photo="choose"]').textContent = swap ? 'Choose replacement' : 'Choose photos';
+      tip.showModal();
+      return;
+    }
+    if (action === 'cancel') { tip.close(); return; }
+    if (action === 'choose') {
       const input = document.getElementById('photo-input');
-      if (input) { input.value = ''; input.click(); }
+      input.dataset.replace = tip.dataset.replace;
+      input.multiple = !input.dataset.replace;
+      input.value = '';
+      tip.close();
+      input.click();
       return;
     }
     if (action === 'ask') { up.confirm = button.dataset.id; helpers.setFocus(`photo-keep-${button.dataset.id}`); helpers.render(); return; }
@@ -256,7 +286,10 @@ export function bindPhotos(app, given) {
   app.addEventListener('change', (event) => {
     if (event.target.id !== 'photo-input') return;
     const files = event.target.files;
-    if (files && files.length) addFiles(files);
+    if (!files?.length || up.busy || up.removing) return;
+    const swap = event.target.dataset.replace;
+    if (swap && !window.confirm('Swap this photo and delete the old copy after saving?')) return;
+    addFiles(files, swap);
   });
 }
 

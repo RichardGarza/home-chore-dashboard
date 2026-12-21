@@ -141,8 +141,9 @@ const pushedCount = (t) => (Number.isInteger(t.pushed) && t.pushed > 0 ? t.pushe
 function cleanRoom(r) {
   need(r && typeof r === 'object', 'That room is missing details.');
   const type = oneOf(r.type, TYPES.map((t) => t[0]), 'room type');
-  const floors = type === 'bedroom' || type === 'common';
-  return { name: text(r.name, 'Each room'), type, floor: floors ? oneOf(r.floor || 'hard', FLOORS.map((f) => f[0]), 'floor') : null, basket: type === 'bedroom' && !!r.basket };
+  const floor = oneOf(r.floor || 'hard', FLOORS.map(([key]) => key), 'floor');
+  const standard = type === 'kitchen' || type === 'bathroom';
+  return { name: text(r.name, 'Each room'), type, floor: standard && floor === 'hard' ? null : floor, basket: !!r.basket };
 }
 
 export function refill(s, today) {
@@ -162,7 +163,7 @@ export function startDay(s, today) {
 
 // Photo frame: one photo a day. No photo repeats until every photo has had a turn.
 // s.photo is today's pick, {date, id}. s.photoSeen lists the photos shown in this round.
-export const MAX_PHOTOS = 200;
+export const MAX_PHOTOS = 31;
 const spin = (day) => Math.floor(Math.abs(Math.sin(day * 12.9898) * 43758.5453) * 1e6);
 export const needsPhoto = (s, today) => {
   const photos = s.photos || [];
@@ -191,6 +192,19 @@ export function addPhoto(s, id, today) {
   s.photos = [...(s.photos || []), id];
   pickPhoto(s, today);
 }
+export function swapPhoto(s, oldId, id, today) {
+  const index = s.photos.indexOf(oldId);
+  need(index >= 0, 'That photo has already changed. Choose another photo.');
+  s.photos[index] = id;
+  // Today's replacement stays on screen. Any other replacement joins the unseen pool.
+  s.photoSeen = (s.photoSeen || []).filter(seen => seen !== oldId);
+  if (s.photo?.id === oldId && s.photo.date === today) {
+    s.photo.id = id;
+    s.photoSeen.push(id);
+  }
+  pickPhoto(s, today);
+}
+
 export function removePhoto(s, id, today) {
   s.photos = (s.photos || []).filter((x) => x !== id);
   if (s.photo?.id === id) s.photo = null;
@@ -232,7 +246,9 @@ const actions = {
   },
   done(s, a, today) {
     const slot = s.day.slots.find((x) => x.id === a.id);
-    if (!slot || slot.status !== 'open') return;
+    if (a.fromLater) {
+      need(a.day === today && slot?.status === 'later', 'That postponed chore has changed. Check today’s cards.');
+    } else if (!slot || slot.status !== 'open') return;
     const t = find(s, a.id);
     remember(s);
     slot.status = 'done'; t.due = nextDue(t, today); t.pin = null; t.last = today; t.pushed = 0;
@@ -285,6 +301,8 @@ const actions = {
     const id = old ? old.id : s.nextId++;
     const before = old ? choresFor(old).map((c) => c.name) : [], fresh = choresFor(next), after = fresh.map((c) => c.name);
     if (old) Object.assign(old, next); else s.rooms.push({ id, ...next });
+    // A label change with the same starter list must not reschedule existing chores.
+    if (before.length === after.length && before.every(name => after.includes(name))) return;
     // Swap only template chores that no longer apply. Chores the person added or renamed stay.
     s.tasks = s.tasks.filter((t) => t.custom || t.room !== id || !before.includes(t.name) || after.includes(t.name));
     s.tasks.push(...spread(fresh.filter((c) => !before.includes(c.name)).map((c) => make(s, c, id)), today));

@@ -1,3 +1,4 @@
+import { choreTitle } from '../shared/templates.js';
 import { bindSetup, showSetup } from './setup.js';
 import {
   addSheetHtml, bindTasks, planSectionHtml, resetAdd, resetEdit, restoreEditorFocus,
@@ -22,9 +23,9 @@ const ui = {
   undoUntil: 0,
   undoTimer: 0,
   undoVersion: 0,
+  undoId: null,
   pending: null,
-  animating: new Set(),
-  fading: new Set(),
+  fades: new Map(),
   saving: new Set(),
   localStatus: new Map(),
   toast: '',
@@ -131,6 +132,7 @@ async function refresh() {
       return;
     }
     if (next.version === previous?.version) return;
+    if (next.today !== previous?.today) ui.fades.clear();
     forgetStaleUndo(next);
     ui.state = overlayLocal(next);
     ui.loading = false;
@@ -202,7 +204,24 @@ function enqueueSave(work) {
   return run;
 }
 
-async function change(type, id) {
+// A redraw (another tap, Undo becoming available, or a live update) must not restart a fade.
+function startFade(id, type, small) {
+  if (reduceMotion()) return;
+  const duration = type === 'done' ? 2500 : 450;
+  const fade = { start: performance.now(), duration, small };
+  ui.fades.set(id, fade);
+  setTimeout(() => {
+    if (ui.fades.get(id) !== fade) return;
+    ui.fades.delete(id);
+    if (!ui.sheet) render();
+  }, duration);
+}
+
+function fadeStyle(fade) {
+  return fade ? `style="--duration:${fade.duration}ms;--delay:${fade.start - performance.now()}ms"` : '';
+}
+
+async function change(type, id, fromLater = false) {
   if (!ui.state) return;
   if (type === 'undo') {
     if (savingNow()) return;
@@ -210,8 +229,7 @@ async function change(type, id) {
     closeChoices();
     ui.busy = true;
     ui.pending = { type, id };
-    ui.animating.clear();
-    ui.fading.clear();
+    ui.fades.delete(ui.undoId);
     ui.undoUntil = 0;
     render();
     try {
@@ -238,37 +256,31 @@ async function change(type, id) {
   }
 
   if (type !== 'done' && type !== 'later') return;
-  if (ui.saving.has(id) || ui.animating.has(id)) return;
+  if (ui.busy || ui.saving.has(id) || ui.fades.has(id)) return;
   const beforeStatus = ui.state.day.slots.find((item) => item.id === id)?.status;
+  if (beforeStatus !== (fromLater ? 'later' : 'open')) return;
+  const action = fromLater ? { type, id, fromLater, day: ui.state.today } : { type, id };
   closeChoices();
   localFinish(id, type === 'later' ? 'later' : 'done');
-  ui.animating.add(id);
+  startFade(id, type, fromLater);
   ui.saving.add(id);
   ui.pending = { type, id };
   ui.undoUntil = 0;
   render();
 
-  const animate = (async () => {
-    if (reduceMotion()) return;
-    if (type === 'done') await new Promise((resolve) => setTimeout(resolve, 250));
-    if (!ui.animating.has(id)) return;
-    ui.fading.add(id);
-    render();
-    await new Promise((resolve) => setTimeout(resolve, 450));
-  })();
-
   try {
     const next = await enqueueSave(() => api('/api/action', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type, id })
+      body: JSON.stringify(action)
     }));
     ui.localStatus.delete(id);
     ui.state = overlayLocal(next);
     ui.undoVersion = ui.state.version;
-    await animate;
+    ui.undoId = id;
   } catch (error) {
     ui.localStatus.delete(id);
+    ui.fades.delete(id);
     const slot = ui.state?.day?.slots?.find((item) => item.id === id);
     if (slot && beforeStatus) slot.status = beforeStatus;
     ui.undoUntil = 0;
@@ -277,8 +289,6 @@ async function change(type, id) {
     if (error.status === 401) signedOut();
     else refresh();
   } finally {
-    ui.animating.delete(id);
-    ui.fading.delete(id);
     ui.saving.delete(id);
     if (!ui.saving.size) {
       ui.pending = null;
@@ -292,8 +302,9 @@ async function change(type, id) {
 function cardHtml(state, slot) {
   const task = taskById(state, slot.id);
   if (!task) return '';
-  const gone = slot.status !== 'open' && !ui.animating.has(slot.id);
-  const fading = ui.fading.has(slot.id);
+  const fade = ui.fades.get(slot.id);
+  const fading = slot.status !== 'open' && fade && !fade.small;
+  const gone = slot.status !== 'open' && !fading;
   const selected = ui.selected === slot.id && slot.status === 'open';
   const who = personName(state, task);
   const minutes = state.settings.time && task.min ? `${task.min} min` : '';
@@ -303,19 +314,21 @@ function cardHtml(state, slot) {
   const showPriority = priorityOn(state) && slot.status === 'open' && pushed > 0;
   const level = showPriority ? Math.min(pushed, 3) : 0;
   const note = showPriority ? pushLabel(pushed) : '';
-  const aria = [task.name, roomName(state, task.room), note].filter(Boolean).join('. ');
-  const hidden = gone || fading;
-  return `<article class="card ${slot.status}${gone ? ' gone' : ''}${fading ? ' fading' : ''}${level ? ` priority-${level}` : ''}" data-id="${task.id}" data-tone="${tone}" data-priority="${level}"${hidden ? ' aria-hidden="true"' : ''}>
+  const title = choreTitle(state, task);
+  const aria = [title, title === task.name && roomName(state, task.room), note].filter(Boolean).join('. ');
+  const hidden = slot.status !== 'open';
+  return `<article class="card ${slot.status}${gone ? ' gone' : ''}${fading ? ' fading' : ''}${level ? ` priority-${level}` : ''}" data-id="${task.id}" data-tone="${tone}" data-priority="${level}" ${fading ? fadeStyle(fade) : ''}${hidden ? ' aria-hidden="true"' : ''}>
     <div class="meta">
       <div class="label">${esc(roomName(state, task.room))}</div>
-      <h2>${esc(task.name)}</h2>
+      <h2>${esc(title)}</h2>
       ${extra ? `<p>${esc(extra)}</p>` : ''}
       ${note ? `<p class="push-note">${esc(note)}</p>` : ''}
     </div>
-    ${selected ? `<div class="choices">
+    ${fading && slot.status === 'done' ? '<strong class="praise">Good job!</strong>' : ''}
+    ${hidden ? '' : selected ? `<div class="choices">
       <button class="choice done" type="button" data-act="done" data-id="${task.id}">Done</button>
       <button class="choice later" type="button" data-act="later" data-id="${task.id}">Do tomorrow</button>
-    </div>` : `<button class="card-hit" type="button" data-act="pick" data-id="${task.id}" aria-label="${esc(aria)}" ${gone ? 'tabindex="-1"' : ''}></button>`}
+    </div>` : `<button class="card-hit" type="button" data-act="pick" data-id="${task.id}" aria-label="${esc(aria)}"></button>`}
   </article>`;
 }
 
@@ -383,16 +396,56 @@ function toastHtml() {
   return `<div class="toast" role="status" aria-live="polite" aria-atomic="true">${esc(ui.toast)}</div>`;
 }
 
+function postponedHtml(state, open) {
+  const items = state.day.slots.filter(slot => slot.status === 'later' || ui.fades.get(slot.id)?.small);
+  if (!items.length) return '';
+  return `<details class="postponed" ${open ? 'open' : ''}>
+    <summary id="postponed-toggle">Pushed to tomorrow <b>${items.filter(slot => slot.status === 'later').length}</b></summary>
+    <ul>${items.map(({ id }) => {
+      const task = taskById(state, id);
+      if (!task) return '';
+      const fade = ui.fades.get(id);
+      const title = esc(choreTitle(state, task)), room = esc(roomName(state, task.room));
+      return fade?.small ? `<li class="fading" ${fadeStyle(fade)}>Good job!</li>` :
+        `<li><span><small>${room}</small>${title}</span>
+          <button type="button" class="solid" data-act="finish-later" data-id="${id}"
+            aria-label="Done, ${title}, ${room}" ${fade || ui.saving.has(id) ? 'disabled' : ''}>Done</button></li>`;
+    }).join('')}</ul>
+  </details>`;
+}
+
+function renderWeek() {
+  const state = ui.state;
+  const scroll = app.querySelector('.week')?.scrollTop || 0;
+  const completed = new Set(state.day.slots.filter(s => s.status === 'done').map(s => s.id));
+  const date = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+  app.innerHTML = `<section class="screen settings week">
+    <header class="top"><button type="button" class="tool" data-act="today">‹ Today</button><h1>My Week</h1></header>
+    <div class="settings-list">${state.plan.map((ids, index) => {
+      const tasks = ids.filter(id => index || !completed.has(id)).map(id => taskById(state, id)).filter(Boolean);
+      return `<section class="settings-block">
+        <h2>${planDayLabel(state, index)} · ${date.format((state.today + index) * 86400000)}</h2>
+        ${tasks.length ? `<ul>${tasks.map(task => `<li><strong>${esc(choreTitle(state, task))}</strong>
+          <span>${esc(roomName(state, task.room))}</span></li>`).join('')}</ul>` : '<p>No chores left</p>'}
+      </section>`;
+    }).join('')}</div>
+  </section>`;
+  app.querySelector('.week').scrollTop = scroll;
+  app.querySelector('[data-act=today]').focus({ preventScroll: true });
+}
+
 function renderDash() {
   const state = ui.state;
   // A refill after postponing can leave more placeholders than the grid supports.
   let slots = state.day.slots || [];
-  if (slots.length > 12) slots = slots.filter((slot) => slot.status === 'open' || ui.animating.has(slot.id));
+  if (slots.length > 12) slots = slots.filter((slot) => slot.status === 'open' || ui.fades.has(slot.id));
   const remaining = openSlots(state).length;
   const undo = Date.now() < ui.undoUntil && ui.undoVersion && ui.state.version === ui.undoVersion;
   const photo = state.photo?.id && (state.photos || []).includes(state.photo.id);
-  const framed = !!photo && !remaining && !ui.animating.size;
+  const framed = !!photo && !remaining && ![...ui.fades.values()].some(f => !f.small);
   const before = app.querySelector('.screen.dash');
+  const menu = before?.querySelector('.postponed');
+  const listScroll = menu?.querySelector('ul')?.scrollTop || 0;
   const opening = framed && !before?.classList.contains('framed');
   const from = opening ? app.querySelector('.board-wrap')?.getBoundingClientRect() : null;
   if (!framed) ui.quiet = false;
@@ -400,6 +453,7 @@ function renderDash() {
   app.innerHTML = `<section class="screen dash${framed ? ' framed' : ''}${framed && ui.quiet ? ' quiet' : ''}">
     ${state.volatile ? '<p class="banner" role="status">This copy has no permanent storage, so chores and photos will be lost on the next deploy.</p>' : ''}
     <header class="top">
+      <button class="tool week-toggle" type="button" data-act="week">My Week</button>
       <div class="brand">Home chores</div>
       <div class="tools">
         <button class="tool undo" type="button" data-act="undo" ${undo ? '' : 'hidden'}>Undo</button>
@@ -418,9 +472,12 @@ function renderDash() {
         ${slots.map((slot) => cardHtml(state, slot)).join('')}
       </div>
     </div>
+    ${postponedHtml(state, menu?.open)}
     ${ui.sheet === 'add' ? addSheetHtml(state, esc) : ''}
     ${toastHtml()}
   </section>`;
+  const list = app.querySelector('.postponed ul');
+  if (list) list.scrollTop = listScroll;
   applyChoiceSplits();
   app.querySelector('.board-wrap').scrollTop = scrollTop;
   attachScenePhoto(app, state);
@@ -442,6 +499,7 @@ function frameTimer(framed) {
     quietTimer = 0;
     const dash = app.querySelector('.screen.dash.framed');
     if (!dash || ui.sheet) return;
+    if (dash.querySelector('.postponed[open]')) { frameTimer(true); return; }
     ui.quiet = true;
     dash.classList.add('quiet');
   }, 8000);
@@ -571,6 +629,7 @@ function render() {
     showSetup(app, esc);
     return;
   }
+  if (ui.sheet === 'week') { renderWeek(); return; }
   if (ui.sheet === 'settings') {
     const scroller = app.querySelector('.screen.settings');
     const scrollTop = scroller ? scroller.scrollTop : 0;
@@ -622,6 +681,12 @@ function accidentalChoiceTap(event) {
 }
 
 app.addEventListener('click', (event) => {
+  const menu = app.querySelector('.postponed');
+  if (menu && !menu.contains(event.target)) menu.open = false;
+  if (event.target.closest('.postponed summary')) {
+    if (ui.selected) { event.preventDefault(); menu.open = !menu.open; closeChoices(); render(); }
+    return;
+  }
   const target = event.target.closest('[data-act], [data-digit], .card.open');
   if (event.target.closest('.sheet') && event.target.classList.contains('sheet')) {
     stopVoice();
@@ -640,6 +705,13 @@ app.addEventListener('click', (event) => {
     return;
   }
   const act = target.dataset.act;
+  if (act === 'week' || act === 'today') {
+    closeChoices();
+    ui.sheet = act === 'week' ? 'week' : null;
+    render();
+    return;
+  }
+  if (act === 'finish-later') { change('done', Number(target.dataset.id), true); return; }
   if (act === 'retry') { load(); return; }
   if (act === 'jump') {
     document.getElementById(target.dataset.section)?.scrollIntoView({ block: 'start' });
@@ -700,6 +772,9 @@ app.addEventListener('input', (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    if (app.querySelector('dialog[open]')) return;
+    const menu = app.querySelector('.postponed[open]');
+    if (menu) { menu.open = false; menu.querySelector('summary').focus(); return; }
     if (settingsEditing()) {
       flushEditor().then((saved) => {
         if (saved === false) { render(); return; }
