@@ -18,11 +18,49 @@ test('the day changes at local midnight, not UTC midnight', () => {
 });
 test('no day goes over the limit', () => { for (const max of [1, 2, 4, 6, 12]) assert.ok(plan(home(max), T).every((d) => d.length <= max)); });
 test('trash shows up on trash day', () => { const s = home(1); assert.deepEqual(names(s, plan(s, T)[1]), ['Take out the trash']); });
-test('due tomorrow moves a chore to the front of tomorrow, and undo brings it back', () => {
+test('Do tomorrow moves a chore to the front of tomorrow, and undo brings it back', () => {
   const s = home(), id = s.day.slots[0].id;
   apply(s, { type: 'later', id }, T);
   assert.equal(plan(s, T)[1][0], id); assert.ok(!plan(s, T)[0].includes(id));
   apply(s, { type: 'undo' }, T); assert.equal(s.day.slots[0].status, 'open');
+});
+test('postpone count rises with each Later, survives the next day, and resets on Done or undo', () => {
+  const s = home(), id = s.day.slots[0].id, t = () => s.tasks.find((x) => x.id === id);
+  assert.equal(t().pushed, 0);
+  apply(s, { type: 'later', id }, T);
+  assert.equal(t().pushed, 1);
+  apply(s, { type: 'undo' }, T);
+  assert.equal(t().pushed, 0); assert.equal(s.day.slots.find((x) => x.id === id).status, 'open');
+  apply(s, { type: 'later', id }, T);
+  assert.equal(t().pushed, 1);
+  startDay(s, T + 1);
+  assert.equal(t().pushed, 1); assert.equal(s.day.slots.find((x) => x.id === id).status, 'open');
+  apply(s, { type: 'later', id }, T + 1);
+  assert.equal(t().pushed, 2);
+  startDay(s, T + 2);
+  apply(s, { type: 'later', id }, T + 2);
+  assert.equal(t().pushed, 3);
+  startDay(s, T + 3);
+  assert.equal(t().pushed, 3);
+  apply(s, { type: 'done', id }, T + 3);
+  assert.equal(t().pushed, 0);
+});
+test('postpone priority colors default on and can be switched off', () => {
+  const s = home();
+  assert.equal(s.settings.priority, true);
+  apply(s, { type: 'settings', priority: false }, T);
+  assert.equal(s.settings.priority, false);
+  apply(s, { type: 'settings', priority: true }, T);
+  assert.equal(s.settings.priority, true);
+});
+test('an older home without postpone counts treats them as zero', () => {
+  const s = home(), id = s.day.slots[0].id, t = () => s.tasks.find((x) => x.id === id);
+  delete t().pushed;
+  delete s.settings.priority;
+  apply(s, { type: 'later', id }, T);
+  assert.equal(t().pushed, 1);
+  apply(s, { type: 'undo' }, T);
+  assert.equal(t().pushed, undefined);
 });
 test('done schedules the next time from today; pressing twice changes nothing', () => {
   const s = home(), id = s.day.slots[0].id, t = () => s.tasks.find((x) => x.id === id);
@@ -50,6 +88,187 @@ test('changing a room swaps its starter chores and keeps custom ones', () => {
 test('bad input is refused', () => {
   const s = home();
   for (const a of [{ type: 'nope' }, { type: 'constructor' }, { type: 'addTask', name: ' ', every: 7 }, { type: 'addTask', name: 'x', every: 5 }, { type: 'settings', max: 99 }, { type: 'settings', people: Array(6).fill('x') }]) assert.throws(() => apply(s, a, T));
+});
+
+const finishOpen = (s, d) => { startDay(s, d); for (const x of s.day.slots.slice()) if (x.status === 'open') apply(s, { type: 'done', id: x.id }, d); };
+const kitchen = (max = 4) => { const s = emptyState(); apply(s, { type: 'setup', rooms: [{ name: 'Kitchen', type: 'kitchen' }], max, trash: 2 }, T); return s; };
+const arrangeThursdayLight = (s) => {
+  const flex = s.tasks.filter((t) => t.fix == null);
+  let i = 0;
+  for (let d = 0; d < 7; d++) if (d !== 3) for (let n = 0; n < 2 && i < flex.length; n++) flex[i++].due = T + d;
+  while (i < flex.length) flex[i++].due = T + 10;
+  s.day.date = null; startDay(s, T);
+};
+
+test('new recurring chores spread across the week instead of stacking on the add day', () => {
+  const s = home(), dues = [];
+  for (let i = 0; i < 6; i++) { apply(s, { type: 'addTask', name: 'Weekly extra ' + i, every: 7 }, T); dues.push(s.tasks.at(-1).due); }
+  assert.ok(dues.filter((d) => d === T).length < 6, 'all landed on Monday');
+  assert.ok(new Set(dues).size >= 4, `only ${new Set(dues).size} distinct days`);
+  assert.ok(plan(s, T).every((d) => d.length <= 4));
+});
+test('a six-month chore added Monday goes on a light Thursday and stays every six months', () => {
+  const s = kitchen(); arrangeThursdayLight(s);
+  const loads = plan(s, T).map((d) => d.length);
+  assert.equal(weekday(T), 1); assert.equal(loads[3], Math.min(...loads));
+  assert.ok(loads[3] < loads[0], 'Thursday was not lighter than Monday');
+  assert.ok(loads.every((n) => n <= 4));
+  const added = apply(s, { type: 'addTask', name: 'Clean the garage', every: 182 }, T);
+  const t = s.tasks.find((x) => x.name === 'Clean the garage');
+  assert.equal(added.firstUp, 3); assert.equal(t.due, T + 3); assert.equal(weekday(t.due), 4); assert.equal(t.every, 182);
+  for (let d = T; d < T + 3; d++) finishOpen(s, d);
+  startDay(s, T + 3); assert.ok(s.day.slots.some((x) => x.id === t.id));
+  apply(s, { type: 'done', id: t.id }, T + 3);
+  assert.equal(t.every, 182); assert.equal(t.due, T + 3 + 182); assert.notEqual(weekday(t.due), 1);
+});
+test('weekly and six-month chores keep their intervals after they are finished', () => {
+  const s = kitchen();
+  apply(s, { type: 'addTask', name: 'Water the plants', every: 7 }, T);
+  apply(s, { type: 'addTask', name: 'Clean the garage', every: 182 }, T);
+  const weekly = s.tasks.find((x) => x.name === 'Water the plants'), half = s.tasks.find((x) => x.name === 'Clean the garage');
+  const trash = s.tasks.find((t) => t.fix != null);
+  const seen = { weekly: [], half: [] };
+  let lastWeeklyDone = null;
+  for (let d = T; d < T + 40; d++) {
+    startDay(s, d);
+    if (weekday(d) === trash.fix) assert.ok(plan(s, d)[0].includes(trash.id) || s.day.slots.some((x) => x.id === trash.id));
+    else assert.ok(!s.day.slots.some((x) => x.id === trash.id));
+    assert.equal(trash.fix, 2);
+    for (const x of s.day.slots.slice()) {
+      if (x.id === weekly.id) {
+        seen.weekly.push(d);
+        assert.equal(weekly.every, 7);
+        assert.ok(d >= weekly.due, 'weekly chore appeared before its due date');
+        assert.ok(d - weekly.due <= 1, `weekly chore was ${d - weekly.due} days after due`);
+        if (lastWeeklyDone != null) {
+          assert.ok(weekly.due >= lastWeeklyDone + 7, 'next weekly due moved before the finish-day interval');
+          assert.ok(weekly.due - (lastWeeklyDone + 7) <= 1, 'weekly due drifted more than one day past the finish-day interval');
+        }
+      }
+      if (x.id === half.id) seen.half.push(d);
+      if (x.status === 'open') {
+        apply(s, { type: 'done', id: x.id }, d);
+        if (x.id === weekly.id) { assert.equal(weekly.every, 7); assert.equal(weekly.due, d + 7); lastWeeklyDone = d; }
+        if (x.id === half.id) { assert.equal(half.every, 182); assert.equal(half.due, d + 182); }
+      }
+    }
+  }
+  assert.ok(seen.weekly.length >= 4);
+  for (let i = 1; i < seen.weekly.length; i++) assert.ok(Math.abs(seen.weekly[i] - seen.weekly[i - 1] - 7) <= 1);
+  const span = seen.weekly.at(-1) - seen.weekly[0];
+  assert.ok(Math.abs(span - 7 * (seen.weekly.length - 1)) <= 2, `weekly cadence drifted: span ${span} over ${seen.weekly.length} showings`);
+  assert.equal(weekly.every, 7); assert.equal(half.every, 182);
+  assert.equal(half.due, seen.half[0] + 182);
+});
+test('a Sunday chore can move to Monday, but not jump to a distant light day', () => {
+  const s = kitchen(2), Sun = T + 6;
+  for (let d = T; d < Sun; d++) finishOpen(s, d);
+  const dueSunday = s.tasks.filter((t) => t.fix == null).slice(0, 4);
+  dueSunday.forEach((t) => { t.due = Sun; t.pin = null; });
+  s.day.date = null; startDay(s, Sun);
+  const week = plan(s, Sun);
+  assert.ok(week[0].length <= 2 && week[1].length <= 2);
+  assert.ok(dueSunday.some((t) => week[0].includes(t.id)));
+  assert.ok(dueSunday.some((t) => week[1].includes(t.id)));
+  assert.ok(dueSunday.every((t) => !week[3].includes(t.id)));
+  assert.ok(dueSunday.every((t) => t.due === Sun || t.due === Sun + 1));
+});
+test('a chore stays on its due date when that day is not overloaded', () => {
+  const s = kitchen();
+  const sink = s.tasks.find((t) => t.name === 'Clean the sink' && t.room === s.rooms[0].id);
+  const due = sink.due;
+  assert.ok(due >= T && due < T + 7);
+  assert.ok(plan(s, T)[due - T].includes(sink.id));
+});
+test('trash stays on its weekday and a postponed chore still leads the next day', () => {
+  const s = home(), trash = s.tasks.find((t) => t.fix != null), id = s.day.slots[0].id;
+  assert.equal(weekday(T + 1), trash.fix);
+  assert.ok(plan(s, T)[1].includes(trash.id));
+  apply(s, { type: 'later', id }, T);
+  assert.equal(plan(s, T)[1][0], id);
+  for (let i = 0; i < 5; i++) apply(s, { type: 'addTask', name: 'Spread extra ' + i, every: 14 }, T);
+  assert.ok(plan(s, T)[1].includes(trash.id));
+  assert.equal(plan(s, T)[1][0], id);
+  assert.ok(plan(s, T).every((d) => d.length <= 4));
+});
+
+const clusterWeek = (s, counts, today = T) => {
+  const flex = s.tasks.filter((t) => t.fix == null);
+  flex.forEach((t) => { t.pin = null; t.due = today + 20; t.pushed = 0; });
+  const placed = [];
+  let i = 0;
+  counts.forEach((n, d) => { for (let k = 0; k < n && i < flex.length; k++) { flex[i].due = today + d; placed.push(flex[i]); i++; } });
+  return placed;
+};
+const weekLoads = (s, today = T) => plan(s, today).map((d) => d.length);
+const weekGap = (loads) => Math.max(...loads) - Math.min(...loads);
+
+test('a large cluster below the daily limit spreads across the week and stays close to due dates', () => {
+  const s = home(4), placed = clusterWeek(s, [3, 3, 3, 3]);
+  const originals = placed.map((t) => ({ id: t.id, due: t.due, every: t.every }));
+  s.day.date = null; startDay(s, T);
+  const loads = weekLoads(s);
+  assert.ok(loads.every((n) => n <= 4));
+  assert.ok(loads.every((n) => n < 4), `a day hit the hard limit: ${loads}`);
+  assert.ok(weekGap(loads) <= 2, `week stayed uneven: ${loads}`);
+  assert.ok(loads.filter((n) => n > 0).length >= 6, `chores stayed bunched: ${loads}`);
+  originals.forEach(({ id, due, every }) => {
+    const t = s.tasks.find((x) => x.id === id);
+    assert.equal(t.every, every);
+    assert.ok(t.due >= due, `${t.name} moved before its due date`);
+    assert.ok(t.due - due <= 3, `${t.name} jumped ${t.due - due} days`);
+  });
+});
+test('days under the hard limit still even out when several chores share the same due dates', () => {
+  const s = home(4), placed = clusterWeek(s, [3, 3, 2]);
+  s.day.date = null; startDay(s, T);
+  const loads = weekLoads(s);
+  assert.deepEqual(loads.map((n) => n <= 4), Array(7).fill(true));
+  assert.ok(loads[0] < 4 && loads[1] < 4 && loads[2] < 4);
+  assert.ok(weekGap(loads) <= 2, `week stayed uneven: ${loads}`);
+  assert.ok(placed.every((t) => t.due >= T && t.due < T + 7));
+  assert.ok(placed.some((t) => t.due >= T + 3), 'cluster never left the first three days');
+});
+test('an already even week keeps each chore on its due date', () => {
+  const s = home(4), placed = clusterWeek(s, [3, 2, 2, 2, 2, 2, 2]);
+  const dues = placed.map((t) => t.due);
+  s.day.date = null; startDay(s, T);
+  assert.deepEqual(placed.map((t) => t.due), dues);
+  assert.ok(weekGap(weekLoads(s)) <= 2);
+});
+test('balancing a cluster keeps trash, a postponed chore, postpone counts and undo', () => {
+  const s = home(4), placed = clusterWeek(s, [3, 3, 3, 3]);
+  const trash = s.tasks.find((t) => t.fix != null);
+  const pinned = placed[0];
+  pinned.pin = T + 1; pinned.pushed = 2;
+  s.day.date = null; startDay(s, T);
+  assert.equal(trash.fix, 2); assert.ok(plan(s, T)[1].includes(trash.id));
+  assert.equal(pinned.pin, T + 1); assert.equal(pinned.pushed, 2);
+  assert.equal(plan(s, T)[1][0], pinned.id);
+  const open = s.day.slots.find((x) => x.status === 'open');
+  apply(s, { type: 'later', id: open.id }, T);
+  assert.equal(s.tasks.find((t) => t.id === open.id).pushed, 1);
+  apply(s, { type: 'undo' }, T);
+  assert.equal(s.tasks.find((t) => t.id === open.id).pushed, 0);
+  assert.equal(s.day.slots.find((x) => x.id === open.id).status, 'open');
+  assert.equal(pinned.pushed, 2); assert.equal(trash.fix, 2);
+});
+test('lowering the daily limit rebalances a cluster without breaking recurrence', () => {
+  const s = home(4), placed = clusterWeek(s, [3, 3, 3, 3]);
+  s.day.date = null; startDay(s, T);
+  const every = placed.map((t) => t.every);
+  apply(s, { type: 'settings', max: 3 }, T);
+  assert.ok(plan(s, T).every((d) => d.length <= 3));
+  assert.deepEqual(placed.map((t) => t.every), every);
+});
+test('undo after finishing a chore restores the balanced week', () => {
+  const s = home(4); clusterWeek(s, [3, 3, 3, 3]);
+  s.day.date = null; startDay(s, T);
+  const dues = s.tasks.map((t) => t.due), id = s.day.slots.find((x) => x.status === 'open').id;
+  apply(s, { type: 'done', id }, T);
+  apply(s, { type: 'undo' }, T);
+  assert.deepEqual(s.tasks.map((t) => t.due), dues);
+  assert.equal(s.day.slots.find((x) => x.id === id).status, 'open');
 });
 
 const boot = async (opt) => { const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-')); const srv = createApp({ dataDir, ...opt }); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); return { srv, dataDir, url: `http://127.0.0.1:${srv.address().port}` }; };
@@ -102,16 +321,60 @@ test('undo cannot reverse a newer change from another client', async () => {
   const [first, second] = setup.day.slots.map((slot) => slot.id);
   const ipad = await (await post(url + '/api/action', { type: 'done', id: first })).json();
   const phone = await (await post(url + '/api/action', { type: 'later', id: second })).json();
+  assert.equal(phone.tasks.find((task) => task.id === second).pushed, 1);
   assert.equal((await post(url + '/api/action', { type: 'undo' })).status, 400);
   const stale = await post(url + '/api/action', { type: 'undo', version: ipad.version });
   assert.equal(stale.status, 400);
   const kept = await (await fetch(url + '/api/state')).json();
   assert.equal(kept.day.slots.find((slot) => slot.id === first).status, 'done');
   assert.equal(kept.day.slots.find((slot) => slot.id === second).status, 'later');
+  assert.equal(kept.tasks.find((task) => task.id === second).pushed, 1);
   const undone = await (await post(url + '/api/action', { type: 'undo', version: phone.version })).json();
   assert.equal(undone.day.slots.find((slot) => slot.id === second).status, 'open');
   assert.equal(undone.day.slots.find((slot) => slot.id === first).status, 'done');
+  assert.equal(undone.tasks.find((task) => task.id === second).pushed, 0);
   srv.closeAllConnections(); srv.close();
+});
+test('the server keeps postpone counts and the priority setting', async () => {
+  let now = new Date('2026-12-21T20:00:00Z');
+  const { srv, dataDir, url } = await boot({ clock: () => now });
+  const setup = await (await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' })).json();
+  assert.equal(setup.settings.priority, true);
+  const id = setup.day.slots[0].id;
+  const first = await (await post(url + '/api/action', { type: 'later', id })).json();
+  assert.equal(first.tasks.find((task) => task.id === id).pushed, 1);
+  now = new Date('2026-12-22T20:00:00Z');
+  const day2 = await (await fetch(url + '/api/state')).json();
+  assert.equal(day2.tasks.find((task) => task.id === id).pushed, 1);
+  const second = await (await post(url + '/api/action', { type: 'later', id })).json();
+  assert.equal(second.tasks.find((task) => task.id === id).pushed, 2);
+  now = new Date('2026-12-23T20:00:00Z');
+  await fetch(url + '/api/state');
+  const third = await (await post(url + '/api/action', { type: 'later', id })).json();
+  assert.equal(third.tasks.find((task) => task.id === id).pushed, 3);
+  const off = await (await post(url + '/api/action', { type: 'settings', priority: false })).json();
+  assert.equal(off.settings.priority, false);
+  await new Promise((r) => { srv.closeAllConnections(); srv.close(r); });
+  const again = createApp({ dataDir, clock: () => now }); await new Promise((r) => again.listen(0, '127.0.0.1', r));
+  const kept = await (await fetch(`http://127.0.0.1:${again.address().port}/api/state`)).json();
+  assert.equal(kept.tasks.find((task) => task.id === id).pushed, 3);
+  assert.equal(kept.settings.priority, false);
+  again.closeAllConnections(); again.close();
+});
+test('older saved homes without postpone counts or priority still load', async () => {
+  const { srv, dataDir, url } = await boot({});
+  await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' });
+  await new Promise((r) => { srv.closeAllConnections(); srv.close(r); });
+  const file = path.join(dataDir, 'home.json');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  saved.tasks.forEach((task) => { delete task.pushed; });
+  delete saved.settings.priority;
+  fs.writeFileSync(file, JSON.stringify(saved));
+  const again = createApp({ dataDir }); await new Promise((r) => again.listen(0, '127.0.0.1', r));
+  const kept = await (await fetch(`http://127.0.0.1:${again.address().port}/api/state`)).json();
+  assert.ok(kept.tasks.every((task) => task.pushed === 0));
+  assert.equal(kept.settings.priority, true);
+  again.closeAllConnections(); again.close();
 });
 test('a new day and missing storage show up in state', async () => {
   let now = new Date('2026-12-21T20:00:00Z');

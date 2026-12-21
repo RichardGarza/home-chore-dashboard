@@ -1,3 +1,5 @@
+import { bindSetup, showSetup } from './setup.js';
+
 const app = document.getElementById('app');
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -10,6 +12,7 @@ const ui = {
   loginError: '',
   selected: null,
   ignoreUntil: 0,
+  openTap: null,
   choiceTimer: 0,
   undoUntil: 0,
   undoTimer: 0,
@@ -17,12 +20,27 @@ const ui = {
   pending: null,
   animating: new Set(),
   fading: new Set(),
+  saving: new Set(),
+  localStatus: new Map(),
   toast: '',
   toastTimer: 0,
   sheet: null,
+  settingsFocus: 'settings-close',
   events: null,
   busy: false,
+  missedRefresh: false,
   loading: true
+};
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const weekdayName = (day) => WEEKDAYS[(((day + 4) % 7) + 7) % 7];
+const priorityOn = (state) => state?.settings?.priority !== false;
+const pushedCount = (task) => (Number.isInteger(task?.pushed) && task.pushed > 0 ? task.pushed : 0);
+const pushLabel = (count) => {
+  if (count < 1) return '';
+  if (count === 1) return 'Pushed off once';
+  if (count === 2) return 'Pushed off twice';
+  return `Pushed off ${count} times · Highest priority`;
 };
 
 const roomName = (state, id) => (id === 0 ? 'Whole home' : (state.rooms.find((room) => room.id === id)?.name || 'Home'));
@@ -35,6 +53,7 @@ const personName = (state, task) => {
 };
 const openSlots = (state) => (state?.day?.slots || []).filter((slot) => slot.status === 'open');
 const taskById = (state, id) => state.tasks.find((task) => task.id === id);
+const savingNow = () => ui.busy || ui.saving.size > 0 || !!ui.pending;
 
 async function api(path, options = {}) {
   const res = await fetch(path, { credentials: 'same-origin', ...options });
@@ -77,12 +96,30 @@ function forgetStaleUndo(next) {
   }
 }
 
+function overlayLocal(state) {
+  if (!state?.day?.slots) return state;
+  for (const [id, status] of ui.localStatus) {
+    const slot = state.day.slots.find((item) => item.id === id);
+    if (slot) slot.status = status;
+  }
+  return state;
+}
+
+function flushMissedRefresh() {
+  if (!ui.missedRefresh || savingNow()) return;
+  ui.missedRefresh = false;
+  refresh();
+}
+
 async function refresh() {
-  if (ui.pending || ui.busy) return;
+  if (savingNow()) {
+    ui.missedRefresh = true;
+    return;
+  }
   try {
     const next = await api('/api/state');
     forgetStaleUndo(next);
-    ui.state = next;
+    ui.state = overlayLocal(next);
     ui.loading = false;
     listen();
     render();
@@ -142,48 +179,96 @@ async function login() {
 function localFinish(id, status) {
   const slot = ui.state.day.slots.find((item) => item.id === id);
   if (slot) slot.status = status;
+  ui.localStatus.set(id, status);
+}
+
+let saveQueue = Promise.resolve();
+function enqueueSave(work) {
+  const run = saveQueue.then(work, work);
+  saveQueue = run.catch(() => {});
+  return run;
 }
 
 async function change(type, id) {
-  if (ui.busy || !ui.state) return;
-  const before = structuredClone(ui.state);
-  closeChoices();
-  ui.busy = true;
-  ui.pending = { type, id };
-  if (type === 'done' || type === 'later') {
-    localFinish(id, type === 'later' ? 'later' : 'done');
-    ui.animating.add(id);
+  if (!ui.state) return;
+  if (type === 'undo') {
+    if (savingNow()) return;
+    const before = structuredClone(ui.state);
+    closeChoices();
+    ui.busy = true;
+    ui.pending = { type, id };
+    ui.animating.clear();
+    ui.fading.clear();
+    ui.undoUntil = 0;
+    render();
+    try {
+      ui.state = await api('/api/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type, version: ui.undoVersion })
+      });
+      ui.undoVersion = 0;
+    } catch (error) {
+      ui.state = before;
+      ui.undoUntil = 0;
+      ui.undoVersion = 0;
+      showToast(error.status === 401 ? 'Sign in first.' : (error.message || 'That didn\'t save. The card is back.'));
+      if (error.status === 401) signedOut();
+      else refresh();
+    } finally {
+      ui.pending = null;
+      ui.busy = false;
+      render();
+      flushMissedRefresh();
+    }
+    return;
   }
-  if (type === 'undo') { ui.animating.clear(); ui.fading.clear(); ui.undoUntil = 0; }
-  if (type === 'done' || type === 'later') showUndo();
+
+  if (type !== 'done' && type !== 'later') return;
+  if (ui.saving.has(id) || ui.animating.has(id)) return;
+  const beforeStatus = ui.state.day.slots.find((item) => item.id === id)?.status;
+  closeChoices();
+  localFinish(id, type === 'later' ? 'later' : 'done');
+  ui.animating.add(id);
+  ui.saving.add(id);
+  ui.pending = { type, id };
+  showUndo();
   render();
+
+  const animate = (async () => {
+    if (reduceMotion()) return;
+    if (type === 'done') await new Promise((resolve) => setTimeout(resolve, 250));
+    ui.fading.add(id);
+    render();
+    await new Promise((resolve) => setTimeout(resolve, 450));
+  })();
+
   try {
-    const save = api('/api/action', {
+    const next = await enqueueSave(() => api('/api/action', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(type === 'undo' ? { type, version: ui.undoVersion } : { type, id })
-    });
-    if ((type === 'done' || type === 'later') && !reduceMotion()) {
-      if (type === 'done') await new Promise((resolve) => setTimeout(resolve, 250));
-      ui.fading.add(id);
-      render();
-      await new Promise((resolve) => setTimeout(resolve, 450));
-    }
-    ui.state = await save;
-    if (type === 'done' || type === 'later') ui.undoVersion = ui.state.version;
-    if (type === 'undo') ui.undoVersion = 0;
+      body: JSON.stringify({ type, id })
+    }));
+    ui.localStatus.delete(id);
+    ui.state = overlayLocal(next);
+    ui.undoVersion = ui.state.version;
+    await animate;
   } catch (error) {
-    ui.state = before;
+    ui.localStatus.delete(id);
+    const slot = ui.state?.day?.slots?.find((item) => item.id === id);
+    if (slot && beforeStatus) slot.status = beforeStatus;
     ui.undoUntil = 0;
     ui.undoVersion = 0;
     showToast(error.status === 401 ? 'Sign in first.' : (error.message || 'That didn\'t save. The card is back.'));
     if (error.status === 401) signedOut();
-    else if (type === 'undo') refresh();
+    else refresh();
   } finally {
-    if (id != null) { ui.animating.delete(id); ui.fading.delete(id); }
-    ui.pending = null;
-    ui.busy = false;
+    ui.animating.delete(id);
+    ui.fading.delete(id);
+    ui.saving.delete(id);
+    if (!ui.saving.size) ui.pending = null;
     render();
+    flushMissedRefresh();
   }
 }
 
@@ -197,16 +282,23 @@ function cardHtml(state, slot) {
   const minutes = state.settings.time && task.min ? `${task.min} min` : '';
   const extra = [who, minutes].filter(Boolean).join(' · ');
   const tone = Math.abs(task.room || task.id) % 4;
-  return `<article class="card ${slot.status}${gone ? ' gone' : ''}${fading ? ' fading' : ''}${slot.status === 'open' ? ' open' : ''}" data-id="${task.id}" data-tone="${tone}">
+  const pushed = pushedCount(task);
+  const showPriority = priorityOn(state) && slot.status === 'open' && pushed > 0;
+  const level = showPriority ? Math.min(pushed, 3) : 0;
+  const note = showPriority ? pushLabel(pushed) : '';
+  const aria = note ? `${task.name}. ${note}` : task.name;
+  const hidden = gone || fading;
+  return `<article class="card ${slot.status}${gone ? ' gone' : ''}${fading ? ' fading' : ''}${slot.status === 'open' ? ' open' : ''}${level ? ` priority-${level}` : ''}" data-id="${task.id}" data-tone="${tone}" data-priority="${level}"${hidden ? ' aria-hidden="true"' : ''}>
     <div class="meta">
       <div class="label">${esc(roomName(state, task.room))}</div>
       <h2>${esc(task.name)}</h2>
       ${extra ? `<p>${esc(extra)}</p>` : ''}
+      ${note ? `<p class="push-note">${esc(note)}</p>` : ''}
     </div>
     ${selected ? `<div class="choices">
       <button class="choice done" type="button" data-act="done" data-id="${task.id}">Done</button>
-      <button class="choice later" type="button" data-act="later" data-id="${task.id}">Due tomorrow</button>
-    </div>` : `<button class="card-hit" type="button" data-act="pick" data-id="${task.id}" aria-label="${esc(task.name)}" ${gone ? 'tabindex="-1"' : ''}></button>`}
+      <button class="choice later" type="button" data-act="later" data-id="${task.id}">Do tomorrow</button>
+    </div>` : `<button class="card-hit" type="button" data-act="pick" data-id="${task.id}" aria-label="${esc(aria)}" ${gone ? 'tabindex="-1"' : ''}></button>`}
   </article>`;
 }
 
@@ -217,7 +309,7 @@ function renderLogin() {
       <h1>Home chores</h1>
       <p>Enter the household PIN to open today’s cards.</p>
       <div class="pin-dots" aria-live="polite">${esc(dots)}</div>
-      <input class="pin-entry" id="pin-input" inputmode="numeric" autocomplete="one-time-code" aria-label="Household PIN" value="${esc(ui.pin)}">
+      <input class="pin-entry" id="pin-input" type="text" inputmode="numeric" autocomplete="one-time-code" aria-label="Household PIN" value="${esc(ui.pin)}" spellcheck="false">
       <div class="pad">
         ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-digit="${n}">${n}</button>`).join('')}
         <button type="button" data-digit="clear">Clear</button>
@@ -228,12 +320,33 @@ function renderLogin() {
       <p class="msg">${esc(ui.loginError)}</p>
     </form>
   </section>`;
-  const input = document.getElementById('pin-input');
-  input?.focus();
 }
 
 function renderWait(title, copy) {
   app.innerHTML = `<section class="screen wait"><div class="wait-card"><h1>${esc(title)}</h1><p>${esc(copy)}</p></div></section>`;
+}
+
+function applyChoiceSplits() {
+  // Per card: left/right when square or wider; top/bottom only when clearly taller.
+  // A 5% margin keeps nearly-square cards on the left/right split.
+  app.querySelectorAll('.board .card').forEach((card) => {
+    const box = card.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) return;
+    card.classList.toggle('split-stack', box.height > box.width * 1.05);
+  });
+}
+
+let splitFrame = 0;
+function scheduleChoiceSplits() {
+  if (splitFrame) return;
+  splitFrame = requestAnimationFrame(() => {
+    splitFrame = 0;
+    applyChoiceSplits();
+  });
+}
+
+function toastHtml() {
+  return `<div class="toast" role="status" aria-live="polite" aria-atomic="true">${esc(ui.toast)}</div>`;
 }
 
 function renderDash() {
@@ -252,7 +365,7 @@ function renderDash() {
       </div>
     </header>
     <div class="board-wrap">
-      <div class="scene ${remaining ? '' : 'show'}">
+      <div class="scene ${remaining ? '' : 'show'}" ${remaining ? '' : 'role="status"'}>
         <div>
           <h2>No more chores today.</h2>
           <p>You’re free.</p>
@@ -262,22 +375,156 @@ function renderDash() {
         ${slots.map((slot) => cardHtml(state, slot)).join('')}
       </div>
     </div>
-    ${ui.sheet ? `<div class="sheet" data-act="sheet-close">
-      <div class="panel" role="dialog" aria-modal="true">
-        <h2>${ui.sheet === 'add' ? 'Add task' : 'Settings'}</h2>
-        <p>${ui.sheet === 'add' ? 'Adding a task comes in a later sprint. Today’s cards already follow the saved chore list.' : 'Setup, rooms, people and options come in later sprints. Sharing and time estimates stay off until then.'}</p>
+    ${ui.sheet === 'add' ? `<div class="sheet" data-act="sheet-close">
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="add-title">
+        <h2 id="add-title">Add task</h2>
+        <p>Adding a task comes in a later sprint. Today’s cards already follow the saved chore list.</p>
         <button class="solid" type="button" data-act="sheet-close">Close</button>
       </div>
     </div>` : ''}
-    <div class="toast" ${ui.toast ? '' : 'hidden'}>${esc(ui.toast)}</div>
+    ${toastHtml()}
+  </section>`;
+  applyChoiceSplits();
+}
+
+function planDayLabel(state, index) {
+  if (index === 0) return 'Today';
+  if (index === 1) return 'Tomorrow';
+  return weekdayName((state.today || 0) + index);
+}
+
+function renderSettings() {
+  const state = ui.state;
+  const on = priorityOn(state);
+  const days = state.plan || [];
+  app.innerHTML = `<section class="screen settings">
+    <header class="top">
+      <div class="brand">Settings</div>
+      <div class="tools">
+        <button class="tool" id="settings-close" type="button" data-act="sheet-close">Close</button>
+      </div>
+    </header>
+    <div class="settings-list">
+      <section class="settings-block" aria-labelledby="plan-heading">
+        <h2 id="plan-heading">7-day plan</h2>
+        <p>Today and the next six days, up to ${esc(state.settings.max)} chores a day. Changing the daily limit comes later.</p>
+        <ol class="plan-days">
+          ${days.map((ids, index) => `<li>
+            <strong>${esc(planDayLabel(state, index))}</strong>
+            <span>${ids.length ? ids.map((id) => esc(taskById(state, id)?.name || 'Chore')).join(', ') : 'No chores'}</span>
+          </li>`).join('')}
+        </ol>
+      </section>
+      <section class="settings-block" aria-labelledby="tasks-heading">
+        <h2 id="tasks-heading">Tasks</h2>
+        <p>Renaming, rescheduling and removing chores comes in a later sprint. Today’s cards already follow the saved list.</p>
+      </section>
+      <section class="settings-block" aria-labelledby="rooms-heading">
+        <h2 id="rooms-heading">Rooms</h2>
+        <p>${state.rooms.length ? `${esc(state.rooms.map((room) => room.name).join(', '))}. ` : ''}Rooms were added in setup. Adding and editing rooms from Settings comes in a later sprint.</p>
+      </section>
+      <section class="settings-block" aria-labelledby="photos-heading">
+        <h2 id="photos-heading">Photos</h2>
+        <p>Choosing a folder or uploading photos comes in a later sprint.</p>
+      </section>
+      <section class="settings-block" aria-labelledby="people-heading">
+        <h2 id="people-heading">People</h2>
+        <p>Sharing stays off until you turn it on in a later sprint. Every device still shows the same chores.</p>
+      </section>
+      <section class="settings-block" aria-labelledby="options-heading">
+        <h2 id="options-heading">Options</h2>
+        <p>Time estimates and one-tap mode stay off until a later sprint.</p>
+        <div class="option-row">
+          <div>
+            <h3 id="priority-label">Postpone priority colors</h3>
+            <p id="priority-help">When this is on, a chore that was pushed off leans orange. A third push-off is the highest mark and may blink. The card also says how many times it was pushed off.</p>
+          </div>
+          <button class="switch" id="priority-switch" type="button" role="switch" data-act="priority" aria-checked="${on ? 'true' : 'false'}" aria-labelledby="priority-label" aria-describedby="priority-help">${on ? 'On' : 'Off'}</button>
+        </div>
+      </section>
+    </div>
+    ${toastHtml()}
   </section>`;
 }
 
+async function savePriority(next) {
+  if (savingNow() || !ui.state) return;
+  ui.busy = true;
+  ui.settingsFocus = 'priority-switch';
+  try {
+    ui.state = await api('/api/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'settings', priority: next })
+    });
+  } catch (error) {
+    showToast(error.status === 401 ? 'Sign in first.' : (error.message || 'That setting didn\'t save.'));
+    if (error.status === 401) signedOut();
+  } finally {
+    ui.busy = false;
+    render();
+    flushMissedRefresh();
+  }
+}
+
+function captureFocus() {
+  const el = document.activeElement;
+  if (!el || el === document.body || !app.contains(el)) return '';
+  if (el.id) return `#${CSS.escape(el.id)}`;
+  if (el.dataset?.act) {
+    const id = el.dataset.id != null ? `[data-id="${el.dataset.id}"]` : '';
+    const sheet = el.dataset.sheet ? `[data-sheet="${el.dataset.sheet}"]` : '';
+    return `[data-act="${el.dataset.act}"]${id}${sheet}`;
+  }
+  if (el.dataset?.digit) return `[data-digit="${el.dataset.digit}"]`;
+  if (el.dataset?.setup) {
+    const value = el.dataset.value != null ? `[data-value="${el.dataset.value}"]` : '';
+    return `[data-setup="${el.dataset.setup}"]${value}`;
+  }
+  return '';
+}
+
+function restoreFocus(selector) {
+  if (!selector) return;
+  const next = app.querySelector(selector);
+  if (next && !next.disabled && next.getAttribute('tabindex') !== '-1' && !next.closest('[aria-hidden="true"]')) {
+    next.focus();
+  }
+}
+
 function render() {
-  if (ui.loading) return renderWait('Home chores', 'Loading today’s cards.');
-  if (!ui.state) return renderLogin();
-  if (!ui.state.ready) return renderWait('Almost ready', 'This home still needs setup before today’s chores can show.');
+  const keep = captureFocus();
+  const pinTyping = document.activeElement?.id === 'pin-input';
+  if (ui.loading) {
+    renderWait('Home chores', 'Loading today’s cards.');
+    return;
+  }
+  if (!ui.state) {
+    renderLogin();
+    if (pinTyping) restoreFocus('#pin-input');
+    else if (keep && keep !== '#pin-input') restoreFocus(keep);
+    return;
+  }
+  if (!ui.state.ready) {
+    ui.sheet = null;
+    showSetup(app, esc);
+    return;
+  }
+  if (ui.sheet === 'settings') {
+    renderSettings();
+    restoreFocus(ui.settingsFocus ? `#${ui.settingsFocus}` : keep);
+    ui.settingsFocus = '';
+    return;
+  }
   renderDash();
+  if (ui.selected) {
+    const done = app.querySelector(`.choice.done[data-id="${ui.selected}"]`);
+    if (done && (!keep || keep.includes('data-act="pick"'))) {
+      done.focus();
+      return;
+    }
+  }
+  restoreFocus(keep);
 }
 
 function addDigit(digit) {
@@ -285,6 +532,15 @@ function addDigit(digit) {
   else if (digit === 'back') ui.pin = ui.pin.slice(0, -1);
   else if (ui.pin.length < 32) ui.pin += digit;
   render();
+}
+
+function accidentalChoiceTap(event) {
+  if (!ui.openTap) return Date.now() < ui.ignoreUntil;
+  const dt = Date.now() - ui.openTap.t;
+  if (dt >= 250) return false;
+  if (event.detail === 0) return dt < 80;
+  const dist = Math.hypot(event.clientX - ui.openTap.x, event.clientY - ui.openTap.y);
+  return dist < 28 || dt < 80;
 }
 
 app.addEventListener('click', (event) => {
@@ -303,11 +559,19 @@ app.addEventListener('click', (event) => {
     return;
   }
   const act = target.dataset.act;
-  if (act === 'sheet') { ui.sheet = target.dataset.sheet; closeChoices(); render(); return; }
+  if (act === 'sheet') {
+    if (!ui.state?.ready) return;
+    ui.sheet = target.dataset.sheet;
+    ui.settingsFocus = 'settings-close';
+    closeChoices();
+    render();
+    return;
+  }
   if (act === 'sheet-close') { ui.sheet = null; render(); return; }
+  if (act === 'priority') { savePriority(!priorityOn(ui.state)); return; }
   if (act === 'undo') { change('undo'); return; }
   if (act === 'done' || act === 'later') {
-    if (Date.now() < ui.ignoreUntil) return;
+    if (accidentalChoiceTap(event)) return;
     change(act, Number(target.dataset.id));
     return;
   }
@@ -318,6 +582,7 @@ app.addEventListener('click', (event) => {
   if (ui.selected === id) return;
   ui.selected = id;
   ui.ignoreUntil = Date.now() + 250;
+  ui.openTap = { x: event.clientX, y: event.clientY, t: Date.now() };
   armChoices();
   render();
 });
@@ -331,7 +596,9 @@ app.addEventListener('submit', (event) => {
 app.addEventListener('input', (event) => {
   if (event.target.id !== 'pin-input') return;
   ui.pin = event.target.value.replace(/\D/g, '').slice(0, 32);
-  render();
+  const dots = app.querySelector('.pin-dots');
+  if (dots) dots.textContent = ui.pin ? '•'.repeat(ui.pin.length) : 'PIN';
+  if (event.target.value !== ui.pin) event.target.value = ui.pin;
 });
 
 document.addEventListener('keydown', (event) => {
@@ -345,6 +612,21 @@ document.addEventListener('keydown', (event) => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 window.addEventListener('pageshow', () => { refresh(); });
 window.addEventListener('online', () => { refresh(); });
+window.addEventListener('resize', scheduleChoiceSplits);
+window.addEventListener('orientationchange', scheduleChoiceSplits);
+
+bindSetup(app, {
+  esc,
+  api,
+  render,
+  onReady(state) {
+    ui.state = state;
+    ui.loading = false;
+    listen();
+    render();
+  },
+  onAuth: signedOut
+});
 
 render();
 load();

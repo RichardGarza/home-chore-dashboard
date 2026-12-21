@@ -22,10 +22,10 @@ Home Chore Dashboard is a wall touchscreen that shows only today’s chores, one
 
 - **Header:** a slim bar with the app name on the left. Add task and Settings sit at the top right, clear of the cards.
 - **Cards fill the screen.** One chore takes the whole screen, two split it in half, four make a 2 by 2 grid. More than four shrink to fit.
-- **Each card shows** the chore, its room and a picture. It also shows the person’s name when sharing is on.
-- **Tap a card** and two large buttons appear on it: **Done** and **Due tomorrow**. Tapping elsewhere, or waiting 6 seconds, closes them.
+- **Each card shows** the chore and its room. Current local cards are text-forward and do not show the drawings. It also shows the person’s name when sharing is on.
+- **Tap a card** and two large buttons appear on it: **Done** and **Do tomorrow**. Square or wider cards split left and right. Clearly taller cards split top and bottom. Tapping elsewhere, or waiting 6 seconds, closes them.
 - **Done:** the card turns green, fades out and reveals the background behind it. The other cards stay where they are.
-- **Due tomorrow:** the card fades out and goes to the front of tomorrow’s list.
+- **Do tomorrow:** the card fades out and goes to the front of tomorrow’s list. Postpone counts persist. When priority colors are on, 1, 2 and 3+ postpones lean orange; 3+ may blink unless reduced motion is on.
 - **Undo** shows in the header for 6 seconds after either one.
 - **One-tap mode:** an optional setting that skips the two buttons, so a single touch marks a chore done.
 
@@ -45,6 +45,8 @@ Home Chore Dashboard is a wall touchscreen that shows only today’s chores, one
 4. **What day does the trash go out?** This becomes a weekly chore fixed to that day.
 5. **How many chores a day at most?** The app says whether that’s enough for this home, and suggests a number if it isn’t.
 
+The local wizard covers these steps, with a live preview of the chores each room adds. Putting the home on GitHub and Railway is still an owner step.
+
 ### Add a task
 
 Tap Add task, say or type the name, then tap how often:
@@ -57,12 +59,12 @@ Room and person are optional. The app says when the task first comes up.
 
 ### Settings
 
-- **7-day plan:** see the whole week and change the daily limit there.
-- **Tasks:** every chore by room. Tap one to rename, reschedule, assign or remove it.
-- **Rooms:** add, edit or remove rooms, or run setup again.
-- **Photos:** pick a folder or upload.
-- **People:** switch sharing on, then name up to 5 people. Chores split evenly until you assign them.
-- **Options:** trash day, time estimates and one-tap mode.
+- **7-day plan:** see the whole week. Changing the daily limit from Settings comes later.
+- **Tasks:** every chore by room. Tap one to rename, reschedule, assign or remove it. This section is still a later-sprint placeholder.
+- **Rooms:** add, edit or remove rooms, or run setup again. This section is still a later-sprint placeholder.
+- **Photos:** pick a folder or upload. This section is still a later-sprint placeholder.
+- **People:** switch sharing on, then name up to 5 people. Chores split evenly until you assign them. This section is still a later-sprint placeholder.
+- **Options:** postpone priority colors live here and default on. Trash day, time estimates and one-tap mode come later.
 
 ## How the app picks each day
 
@@ -73,6 +75,8 @@ The planner fills each day up to your limit, in this order:
 3. Everything else that’s due, starting with whatever is latest for how often it repeats.
 
 Anything that doesn’t fit waits for the next day and moves up the list. A chore’s next date counts from the day you finished it, not the day it was planned.
+
+The weekly planner spreads chores across the week, keeps each chore close to its nearest due date, and preserves trash weekday and explicit postpones. The current daily maximum is 12. Whether that cap should be 16 is under review; the default stays 12.
 
 The original spreadsheet put all 33 dated chores on Saturdays, up to 13 in one day. This planner fixes that. A five-room home on the starter list needs about 16 chores a week, which fits a limit of 3 or 4 a day.
 
@@ -141,21 +145,23 @@ Each sprint ends with something you can use, tested on a wall-size screen and a 
 
 - [x] Header, with Add task and Settings at the top right
 - [x] Cards that fill the screen for 1 to 12 chores, wall and phone
-- [x] Tap for Done or Due tomorrow, green fade, Undo
+- [x] Tap for Done or Do tomorrow, green fade, Undo
 - [x] “No more chores today” background
 - [x] PIN sign-in screen, and live updates between devices
 
 **Finished when** four chores can be cleared one by one, each in under 3 seconds.
 
-Local Sprint 1 work is in place for iPad and iPhone browser checks. Add task and Settings are header placeholders until Sprint 3. Setup is still Sprint 2, so a new home cannot be created from the screen yet. Real-device and home-screen checks are still open.
+Local Sprint 1 work is in place for iPad and iPhone browser checks: text-forward cards, version-checked undo, PIN screen, live updates, and shape-sensitive Done / Do tomorrow choices. Settings is a sectioned screen. Add task is still a placeholder until Sprint 3. The local Sprint 2 setup wizard can create a new home on this computer. Real-device and home-screen checks are still open. Full iPad acceptance is not marked.
 
 ### Sprint 2: Setup and first launch
 
-- [ ] Room count, room questions, trash day and daily limit
-- [ ] Live preview of the chores each room adds
+- [x] Room count, room questions, trash day and daily limit
+- [x] Live preview of the chores each room adds
 - [ ] GitHub repository, Railway service, storage volume and PIN
 
 **Finished when** a new home can be set up on the live site and survives a redeploy.
+
+The local setup wizard is in place: room questions, live preview, trash day and daily limit. GitHub, Railway, the storage volume and the household PIN are still owner steps. The intended GitHub repo is private `home-chore-dashboard`; no remote exists yet.
 
 ### Sprint 3: Tasks and settings
 
@@ -164,6 +170,8 @@ Local Sprint 1 work is in place for iPad and iPhone browser checks. Add task and
 - [ ] 7-day plan, rooms, trash day and daily limit
 
 **Finished when** a spoken task can be added in two taps after the name.
+
+The Settings screen already shows the 7-day plan. Add task, task editing, rooms, trash day and daily-limit changes remain later work. Sprint 3 is not done.
 
 ### Sprint 4: Photo frame
 
@@ -213,8 +221,9 @@ Each has a default, so none of them holds up Sprint 1.
 1. **What will the wall screen be?** Default: a Windows touchscreen running Chrome. A tablet or a different browser may rule out the photo folder.
 2. **Should daily chores, like dishes, be allowed?** Default: no. They would use up the daily limit every day.
 3. **Does a postponed chore count toward tomorrow’s limit?** Default: yes, so tomorrow never goes over.
-4. **When only one card is left, should one touch finish it?** Default: no, it still offers Done or Due tomorrow. One-tap mode changes that for every card.
+4. **When only one card is left, should one touch finish it?** Default: no, it still offers Done or Do tomorrow. One-tap mode changes that for every card.
 5. **Should trash show on pickup day or the evening before?** Default: on the day you pick.
 6. **One photo all day, or a slideshow once chores are done?** Default: one photo a day.
 7. **Should setup ask about pets?** Default: not in the first version.
 8. **With several people, should each phone show only its owner’s chores?** Default: every device shows everyone’s.
+9. **Should the daily maximum stay 12, or rise to 16?** Under review only. Default: keep 12 until the owner decides.

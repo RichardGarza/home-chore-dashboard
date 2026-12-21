@@ -18,7 +18,7 @@ const whole = (v, lo, hi, what) => { need(Number.isInteger(v) && v >= lo && v <=
 
 export const emptyState = () => ({
   v: 1, ready: false, nextId: 1, rooms: [], tasks: [],
-  settings: { max: 4, trash: 2, multi: false, people: ['Person 1', 'Person 2'], time: false, oneTap: false, tz: 'America/Los_Angeles' },
+  settings: { max: 4, trash: 2, multi: false, people: ['Person 1', 'Person 2'], time: false, oneTap: false, priority: true, tz: 'America/Los_Angeles' },
   day: { date: null, slots: [] }, photos: [], undo: null
 });
 
@@ -40,7 +40,103 @@ export function spread(tasks, today) {
   return tasks;
 }
 
-const make = (s, c, room) => ({ id: s.nextId++, name: c.name, every: c.every, pic: c.pic, min: c.min, room, who: null, pin: null, fix: null, due: 0 });
+function projectWeek(tasks, today, max) {
+  const sim = tasks.map((t) => ({ ...t }));
+  const out = [];
+  for (let d = today; d < today + 7; d++) {
+    const list = pickDay(sim, d, max);
+    out.push(list);
+    list.forEach((t) => { t.due = nextDue(t, d); t.pin = null; });
+  }
+  return out;
+}
+
+const weekLoads = (s, today) => plan(s, today).map((d) => d.length);
+const fairShare = (loads, extra, max) => Math.min(max, Math.max(1, Math.ceil((loads.reduce((n, x) => n + x, 0) + extra) / 7)));
+
+// New chores have no due date yet, so they go on the lightest day under the limit.
+function lightestDay(loads, max) {
+  const open = loads.map((n, i) => i).filter((i) => loads[i] < max);
+  if (!open.length) return 0;
+  return open.sort((a, b) => loads[a] - loads[b] || a - b)[0];
+}
+
+// Existing chores stay on or after their due date, moving only as far as needed.
+function nearestDay(loads, max, ideal, target) {
+  const start = Math.max(0, Math.min(6, ideal));
+  let nearestOpen = -1, nearestBalanced = -1;
+  for (let i = start; i < 7; i++) {
+    if (loads[i] >= max) continue;
+    if (nearestOpen < 0) nearestOpen = i;
+    if (nearestBalanced < 0 && loads[i] <= target) nearestBalanced = i;
+  }
+  if (nearestOpen < 0) return start;
+  if (loads[nearestOpen] <= target || nearestBalanced < 0) return nearestOpen;
+  return nearestBalanced - nearestOpen <= 1 ? nearestBalanced : nearestOpen;
+}
+
+// After nearest-due placement, slide flexible chores forward only while the week is still lopsided.
+function evenWeek(s, today, originals) {
+  const max = s.settings.max;
+  for (let n = 0; n < 30; n++) {
+    const lists = projectWeek(s.tasks, today, max);
+    const loads = lists.map((d) => d.length);
+    const hi = Math.max(...loads), lo = Math.min(...loads);
+    if (hi - lo <= 2) return;
+    let moved = false;
+    for (let from = 6; from >= 0 && !moved; from--) {
+      if (loads[from] !== hi) continue;
+      const movable = lists[from].map((t) => s.tasks.find((x) => x.id === t.id))
+        .filter((t) => t && originals.has(t.id) && t.pin == null && t.fix == null)
+        .sort((a, b) => originals.get(b.id) - originals.get(a.id) || b.id - a.id);
+      for (let to = from + 1; to < 7 && !moved; to++) {
+        if (loads[to] >= max || loads[to] >= hi) continue;
+        const chore = movable.find((t) => originals.get(t.id) <= today + to);
+        if (!chore) continue;
+        chore.due = today + to;
+        moved = true;
+      }
+    }
+    if (!moved) return;
+  }
+}
+
+// Split this week's flexible chores across days, keeping each close to its due date.
+export function balanceWeek(s, today) {
+  const max = s.settings.max;
+  const movers = s.tasks.filter((t) => t.pin == null && t.fix == null && t.due >= today && t.due < today + 7)
+    .sort((a, b) => a.due - b.due || a.every - b.every || a.id - b.id);
+  if (!movers.length) return s;
+  const originals = movers.map((t) => t.due);
+  const originalById = new Map(movers.map((t, i) => [t.id, originals[i]]));
+  movers.forEach((t) => { t.due = today + 7; });
+  const loads = projectWeek(s.tasks, today, max).map((d) => d.length);
+  const target = fairShare(loads, movers.length, max);
+  movers.forEach((t, i) => {
+    const at = nearestDay(loads, max, originals[i] - today, target);
+    t.due = today + at;
+    loads[at]++;
+  });
+  evenWeek(s, today, originalById);
+  return s;
+}
+
+function placeNew(s, today) {
+  return lightestDay(weekLoads(s, today), s.settings.max);
+}
+
+function placeNear(s, today, due, skipId) {
+  const hidden = skipId == null ? null : s.tasks.find((t) => t.id === skipId);
+  const was = hidden ? hidden.due : null;
+  if (hidden) hidden.due = today + 7;
+  const loads = weekLoads(s, today);
+  if (hidden) hidden.due = was;
+  const target = fairShare(loads, 1, s.settings.max);
+  return nearestDay(loads, s.settings.max, due - today, target);
+}
+
+const make = (s, c, room) => ({ id: s.nextId++, name: c.name, every: c.every, pic: c.pic, min: c.min, room, who: null, pin: null, fix: null, due: 0, pushed: 0 });
+const pushedCount = (t) => (Number.isInteger(t.pushed) && t.pushed > 0 ? t.pushed : 0);
 
 function cleanRoom(r) {
   need(r && typeof r === 'object', 'That room is missing details.');
@@ -57,6 +153,7 @@ export function refill(s, today) {
 
 export function startDay(s, today) {
   if (!s.ready || s.day.date === today) return false;
+  balanceWeek(s, today);
   s.day = { date: today, slots: pickDay(s.tasks, today, s.settings.max).map((t) => ({ id: t.id, status: 'open' })) };
   s.undo = null;
   return true;
@@ -99,13 +196,14 @@ const actions = {
     if (!slot || slot.status !== 'open') return;
     const t = find(s, a.id);
     remember(s);
-    slot.status = 'done'; t.due = nextDue(t, today); t.pin = null; t.last = today;
+    slot.status = 'done'; t.due = nextDue(t, today); t.pin = null; t.last = today; t.pushed = 0;
   },
   later(s, a, today) {
     const slot = s.day.slots.find((x) => x.id === a.id);
     if (!slot || slot.status !== 'open') return;
     remember(s);
-    slot.status = 'later'; find(s, a.id).pin = today + 1;
+    const t = find(s, a.id);
+    slot.status = 'later'; t.pin = today + 1; t.pushed = pushedCount(t) + 1;
   },
   undo(s) {
     if (!s.undo) return;
@@ -113,13 +211,12 @@ const actions = {
   },
   addTask(s, a, today) {
     need(s.tasks.length < 500, 'That\'s the most chores this app can hold.');
-    const days = plan(s, today), spot = days.findIndex((l) => l.length < s.settings.max);
-    const at = spot < 0 ? 6 : spot;
+    const at = placeNew(s, today);
     const t = make(s, { name: text(a.name, 'The task'), every: oneOf(a.every, FREQS.map((f) => f[0]), 'schedule'), pic: guessPic(a.name), min: whole(a.min ?? 10, 1, 600, 'Minutes') }, roomId(s, a.room ?? 0));
     t.who = person(s, a.who); t.due = today + at;
     remember(s);
     s.tasks.push(t);
-    if (at === 0) s.day.slots.push({ id: t.id, status: 'open' });
+    if (at === 0 && s.day.slots.filter((x) => x.status !== 'later').length < s.settings.max) s.day.slots.push({ id: t.id, status: 'open' });
     return { firstUp: at };
   },
   editTask(s, a, today) {
@@ -127,7 +224,11 @@ const actions = {
     const name = text(a.name, 'The task'), room = roomId(s, a.room), who = person(s, a.who), min = whole(a.min ?? t.min, 1, 600, 'Minutes');
     const every = a.every == null ? null : oneOf(a.every, FREQS.map((f) => f[0]), 'schedule');
     remember(s);
-    if (every && (every !== t.every || t.fix != null)) { t.every = every; t.fix = null; t.due = Math.min(Math.max(t.due, today), today + every); }
+    if (every && (every !== t.every || t.fix != null)) {
+      t.every = every; t.fix = null;
+      const clamped = Math.min(Math.max(t.due, today), today + every);
+      t.due = clamped <= today + 6 ? today + placeNear(s, today, clamped, t.id) : clamped;
+    }
     if (name !== t.name) t.pic = guessPic(name, t.pic);
     Object.assign(t, { name, room, who, min });
   },
@@ -148,6 +249,7 @@ const actions = {
     s.tasks = s.tasks.filter((t) => t.room !== id || !before.includes(t.name) || after.includes(t.name));
     s.tasks.push(...spread(fresh.filter((c) => !before.includes(c.name)).map((c) => make(s, c, id)), today));
     s.day.slots = s.day.slots.filter((x) => s.tasks.some((t) => t.id === x.id));
+    balanceWeek(s, today);
     refill(s, today);
   },
   removeRoom(s, a, today) {
@@ -160,13 +262,13 @@ const actions = {
   },
   settings(s, a, today) {
     const g = s.settings;
-    if (a.max != null) { g.max = whole(a.max, 1, MAX_PER_DAY, 'Chores a day'); refill(s, today); }
+    if (a.max != null) { g.max = whole(a.max, 1, MAX_PER_DAY, 'Chores a day'); balanceWeek(s, today); refill(s, today); }
     if (a.trash != null) {
       g.trash = whole(a.trash, 0, 6, 'Trash day');
       s.tasks.forEach((t) => { if (t.fix != null) { t.fix = g.trash; t.pin = null; } });
       refill(s, today);
     }
-    for (const k of ['multi', 'time', 'oneTap']) if (typeof a[k] === 'boolean') g[k] = a[k];
+    for (const k of ['multi', 'time', 'oneTap', 'priority']) if (typeof a[k] === 'boolean') g[k] = a[k];
     if (a.people) {
       need(Array.isArray(a.people) && a.people.length >= 1 && a.people.length <= MAX_PEOPLE, `You can have up to ${MAX_PEOPLE} people.`);
       g.people = a.people.map((p) => text(p, 'Each person'));

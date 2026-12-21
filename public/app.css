@@ -10,6 +10,10 @@
   --panel-b: #3d4f6f;
   --panel-c: #6b4f2a;
   --panel-d: #245c45;
+  --priority-1: #f6d7a8;
+  --priority-2: #efc07a;
+  --priority-3: #e39a3a;
+  --priority-ink: #1f2937;
   --shadow: 0 8px 20px rgba(31, 41, 55, 0.08);
   --header: 64px;
   --gap: 14px;
@@ -222,6 +226,41 @@ button {
   color: #fff;
 }
 
+.card.priority-1,
+.card[data-priority="1"] {
+  background: var(--priority-1);
+  color: var(--priority-ink);
+}
+
+.card.priority-2,
+.card[data-priority="2"] {
+  background: var(--priority-2);
+  color: var(--priority-ink);
+}
+
+.card.priority-3,
+.card[data-priority="3"] {
+  background: var(--priority-3);
+  color: var(--priority-ink);
+  outline: 4px solid #8a4f0d;
+  outline-offset: -4px;
+}
+
+.card.done.priority-1,
+.card.done.priority-2,
+.card.done.priority-3,
+.card.done[data-priority] {
+  background: var(--green);
+  color: #fff;
+  outline: 0;
+}
+
+.push-note {
+  margin-top: 10px;
+  font-size: clamp(14px, 1.5vw, 18px);
+  font-weight: 800;
+}
+
 .meta {
   flex: none;
   padding: 22px 22px 24px;
@@ -256,9 +295,19 @@ button {
   grid-template-columns: 1fr 1fr;
 }
 
+.card.split-stack .choices {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+
 .choice {
   border-radius: 0;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 8px 10px;
   font-size: clamp(20px, 2.6vw, 34px);
+  line-height: 1.15;
+  text-align: center;
 }
 
 .choice.done { background: var(--ink); color: #fff; }
@@ -276,6 +325,12 @@ button {
   background: var(--ink);
   color: #fff;
   font-weight: 700;
+}
+
+.toast:empty {
+  opacity: 0;
+  pointer-events: none;
+  padding: 0;
 }
 
 .sheet {
@@ -302,6 +357,86 @@ button {
 }
 
 .panel p { margin-bottom: 16px; line-height: 1.4; }
+
+.screen.settings {
+  overflow: auto;
+  height: 100%;
+  min-height: 100dvh;
+}
+
+.settings-list {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+.settings-block {
+  padding: 20px 18px;
+  border-radius: 24px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.settings-block h2 {
+  font-size: clamp(22px, 3vw, 28px);
+  margin-bottom: 8px;
+}
+
+.settings-block h3 {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+
+.settings-block p {
+  color: var(--ink);
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+.plan-days {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.plan-days li {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.plan-days strong { font-size: 16px; }
+.plan-days span { font-weight: 700; color: var(--muted); }
+
+.option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.switch {
+  flex: none;
+  min-width: 88px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 800;
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+
+.switch[aria-checked="true"] {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: none;
+}
 
 .login, .wait {
   display: grid;
@@ -345,6 +480,7 @@ button {
   font-weight: 800;
   letter-spacing: 0.28em;
   text-align: center;
+  -webkit-text-security: disc;
 }
 
 .pad {
@@ -369,6 +505,8 @@ button {
 
 @media (max-width: 700px), (max-height: 500px) {
   body { overflow: auto; }
+  .option-row { flex-direction: column; align-items: stretch; }
+  .switch { width: 100%; }
   .screen { min-height: 100dvh; height: auto; }
   .brand { flex: 1 1 100%; font-size: 24px; }
   .tools { width: 100%; justify-content: flex-end; gap: 6px; }
@@ -405,8 +543,20 @@ button {
 @media (prefers-reduced-motion: no-preference) {
   .card { transition: background 0.25s ease, color 0.25s ease, opacity 0.45s ease; }
   .scene { transition: opacity 0.35s ease; }
+  .card.priority-3.open:not(.done):not(.fading):not(.gone) {
+    animation: priority-blink 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes priority-blink {
+  0%, 100% { background: var(--priority-3); }
+  50% { background: var(--priority-1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .card, .scene { transition: none; }
+  .card.priority-3.open:not(.done):not(.fading):not(.gone) {
+    animation: none;
+    background: var(--priority-3);
+  }
 }

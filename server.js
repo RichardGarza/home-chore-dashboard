@@ -35,7 +35,10 @@ export function createApp({ dataDir, passcode = '', production = false, clock = 
   const rollover = () => { const t = today(); if (state.ready && state.day.date !== t) commit((s) => startDay(s, t)); return t; };
   const view = () => {
     const t = rollover(), { undo, ...rest } = state;
-    return { ...rest, today: t, plan: state.ready ? plan(state, t) : [], load: weeklyLoad(state), canUndo: !!undo, volatile, version, secured: !!passcode };
+    // Older saved homes may lack postpone counts or the priority switch. Fill those in for the screens.
+    const tasks = (rest.tasks || []).map((task) => ({ ...task, pushed: Number.isInteger(task.pushed) && task.pushed > 0 ? task.pushed : 0 }));
+    const settings = { ...rest.settings, priority: rest.settings?.priority !== false };
+    return { ...rest, tasks, settings, today: t, plan: state.ready ? plan(state, t) : [], load: weeklyLoad(state), canUndo: !!undo, volatile, version, secured: !!passcode };
   };
 
   // Sign-in: one household PIN, remembered on each device by a signed cookie.
