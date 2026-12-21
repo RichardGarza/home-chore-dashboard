@@ -61,7 +61,8 @@ export function createStore(dir, { now = Date.now, volume = false } = {}) {
   }
 
   function loadNewestSnapshot() {
-    for (const name of snapshotNames().reverse()) {
+    const names = snapshotNames().reverse();
+    for (const name of names) {
       try {
         const state = parseState(fs.readFileSync(path.join(snapshotDir, name), 'utf8'));
         console.error(`Restored the home from snapshot ${name}`);
@@ -69,6 +70,9 @@ export function createStore(dir, { now = Date.now, volume = false } = {}) {
       } catch {
         console.error(`Skipping unreadable snapshot ${name}`);
       }
+    }
+    if (names.length || fs.readdirSync(dir).some((name) => /^home\.corrupt-.*\.json$/.test(name))) {
+      throw new Error('No readable home or snapshot. Restore a good copy before restarting.');
     }
     return emptyState();
   }
@@ -139,7 +143,7 @@ export function createStore(dir, { now = Date.now, volume = false } = {}) {
 export function openStore(env = process.env, root = ROOT) {
   const onRailway = !!(env.RAILWAY_PROJECT_ID || env.RAILWAY_ENVIRONMENT || env.RAILWAY_ENVIRONMENT_NAME);
   const volumePath = env.RAILWAY_VOLUME_MOUNT_PATH;
-  const dir = env.DATA_DIR || volumePath || (onRailway ? null : path.join(root, 'data'));
+  const dir = onRailway ? volumePath : env.DATA_DIR || volumePath || path.join(root, 'data');
   if (!dir) return { store: null, error: 'No Railway volume is attached' };
   try {
     return { store: createStore(dir, { volume: !!volumePath }), error: null };

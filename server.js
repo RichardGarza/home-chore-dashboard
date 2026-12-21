@@ -32,7 +32,8 @@ export function checkPhoto(buf) {
     // Start-of-frame markers carry the size: C0 to CF, except C4 (tables), C8 and CC.
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
       const height = buf.readUInt16BE(i + 5), width = buf.readUInt16BE(i + 7);
-      if (!width || !height) break;
+      if (!width || !height || len < 8 || i + 2 + len >= buf.length
+        || buf.at(-2) !== 0xff || buf.at(-1) !== 0xd9) break;
       return { width, height };
     }
     if (marker === 0xda) break;
@@ -124,7 +125,11 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
     res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin'); res.setHeader('Content-Security-Policy', CSP);
     if (p === '/health') return send(res, 200, { ok: true, storage: storage ? storage.info() : { ok: false, error: storageError || NO_STORAGE } });
     if (production && !passcode) return send(res, 503, 'Almost there. Add an APP_PIN variable to this service in Railway, then redeploy.');
-    if (!storage && (p.startsWith('/api/') || p.startsWith('/photos/'))) return send(res, 503, { error: NO_STORAGE });
+    if (!storage && (p.startsWith('/api/') || p.startsWith('/photos/'))) return send(res, 503, {
+      error: storageError.includes('No readable home')
+        ? 'The home and its snapshots could not be read. Restore a good copy before restarting.'
+        : storageError.startsWith("Can't use") ? 'Check the app’s storage and restart the server.' : NO_STORAGE
+    });
 
     if (p === '/api/login' && m === 'POST') {
       const ip = req.headers['x-real-ip'] || req.socket.remoteAddress;
@@ -143,9 +148,13 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
       if (p === '/api/state' && m === 'GET') return send(res, 200, view());
       if (p === '/api/action' && m === 'POST') {
         const a = await readJson(req), t = rollover();
+        if ((a?.type === 'done' || a?.type === 'later') &&
+          !state.day.slots.some((slot) => slot.id === a.id && slot.status === 'open')) {
+          throw new BadInput('That card already changed. Refreshing today’s chores.');
+        }
         // Undo is tied to the version this device just saved, so a later change on another device cannot be reversed by accident.
-        if (a.type === 'undo' && a.version !== version) throw new BadInput('Something else changed. Undo is no longer available.');
-        const result = commit((s) => { if (a.type === 'setup' && a.tz) apply({ ...s, ready: true }, { type: 'settings', tz: a.tz }, t); return apply(s, a, dayNumber(clock(), s.settings.tz)); });
+        if (a?.type === 'undo' && a.version !== version) throw new BadInput('Something else changed. Undo is no longer available.');
+        const result = commit((s) => { if (a?.type === 'setup' && a.tz) apply({ ...s, ready: true }, { type: 'settings', tz: a.tz }, t); return apply(s, a, dayNumber(clock(), s.settings.tz)); });
         return send(res, 200, { ...view(), result });
       }
       if (p === '/api/events' && m === 'GET') {
@@ -173,8 +182,18 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
       const photo = /^\/(?:api\/)?photos\/([0-9a-f-]{36})$/.exec(p);
       if (photo && (state.photos || []).includes(photo[1])) {
         const f = path.join(photoDir, photo[1] + '.jpg');
-        if (m === 'DELETE') { commit((s) => removePhoto(s, photo[1], today())); fs.rmSync(f, { force: true }); return send(res, 200, view()); }
-        if (m === 'GET' && fs.existsSync(f)) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=31536000, immutable' }); return fs.createReadStream(f).pipe(res); }
+        if (m === 'DELETE') {
+          // Keep the file available until the updated list is durable.
+          commit((s) => removePhoto(s, photo[1], today()));
+          try {
+            fs.rmSync(f, { force: true });
+          } catch (error) {
+            console.error('Photo file cleanup failed:', error.code);
+            return send(res, 200, { ...view(), warning: 'Removed from the frame, but the file is still on the storage volume.' });
+          }
+          return send(res, 200, view());
+        }
+        if (m === 'GET' && fs.existsSync(f)) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=31536000, immutable' }); return fs.createReadStream(f).on('error', () => res.destroy()).pipe(res); }
       }
       return send(res, 404, { error: 'Not found.' });
     }
@@ -192,6 +211,9 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
   const server = http.createServer((req, res) => handle(req, res).catch((e) => {
     if (res.headersSent) return res.destroy();
     if (e instanceof BadInput) return send(res, e.code || 400, { error: e.message });
+    if (['ENOSPC', 'EDQUOT', 'EROFS', 'EACCES', 'EIO'].includes(e.code)) {
+      return send(res, 503, { error: 'Storage is full or unavailable. Check the app’s storage and try again.' });
+    }
     console.error(e); send(res, 500, { error: 'Something went wrong. Try again.' });
   }));
   const timer = setInterval(() => { try { rollover(); } catch (e) { console.error(e); } for (const r of listeners) r.write(': keep-alive\n\n'); }, 20000);

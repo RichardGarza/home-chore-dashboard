@@ -41,6 +41,7 @@ function whenLabel(state, task) {
 }
 
 function firstUpText(state, firstUp) {
+  if (firstUp >= 7) return 'This week is full. The chore will be due next week.';
   if (firstUp === 0) return 'This first comes up today.';
   if (firstUp === 1) return 'This first comes up tomorrow.';
   return `This first comes up on ${weekdayName((state.today || 0) + firstUp)}.`;
@@ -212,6 +213,7 @@ function taskEditorHtml(state, esc) {
       ${freqButtons(esc, edit.every, 'task-freq')}
     </fieldset>
     <p class="form-error" role="alert">${esc(edit.error)}</p>
+    ${edit.error ? '<button class="ghost" type="button" data-s3="discard-edit">Discard unsaved changes</button>' : ''}
     <div class="sheet-actions">
       <button class="ghost" type="button" data-s3="edit-cancel">Done</button>
       <button class="ghost" type="button" data-s3="task-ask-remove">Remove</button>
@@ -298,6 +300,7 @@ function roomEditorHtml(esc) {
       </div>
     </fieldset>` : ''}
     <p class="form-error" role="alert">${esc(edit.error)}</p>
+    ${edit.error && !creating ? '<button class="ghost" type="button" data-s3="discard-edit">Discard unsaved changes</button>' : ''}
     <div class="sheet-actions">
       <button class="ghost" type="button" data-s3="edit-cancel">${creating ? 'Cancel' : 'Done'}</button>
       ${edit.kind === 'room' ? `<button class="ghost" type="button" data-s3="room-ask-remove">Remove</button>` : ''}
@@ -408,7 +411,7 @@ function taskChanged(task) {
   if (!task) return false;
   if (edit.name.trim() !== task.name) return true;
   if (edit.room !== task.room) return true;
-  if (edit.every != null && edit.every !== task.every) return true;
+  if (edit.every != null && (task.fix != null || edit.every !== task.every)) return true;
   return false;
 }
 
@@ -427,7 +430,7 @@ async function saveOpenTask() {
   readEditName();
   const state = getState();
   const task = state?.tasks.find((item) => item.id === edit.id);
-  if (!task) { edit.error = 'That chore no longer exists.'; render(); return false; }
+  if (!task) { resetEdit(); editorApi.showToast('That chore no longer exists.'); render(); return true; }
   edit.name = edit.name.trim();
   if (!edit.name) { edit.error = 'The task needs a name.'; render(); return false; }
   if (!taskChanged(task)) { edit.error = ''; return true; }
@@ -458,7 +461,7 @@ async function saveOpenRoom() {
   readEditName();
   const state = getState();
   const room = state?.rooms.find((item) => item.id === edit.id);
-  if (!room) { edit.error = 'That room no longer exists.'; render(); return false; }
+  if (!room) { resetEdit(); editorApi.showToast('That room no longer exists.'); render(); return true; }
   edit.name = edit.name.trim();
   if (!edit.name) { edit.error = 'Each room needs a name.'; render(); return false; }
   if (!roomChanged(room)) { edit.error = ''; return true; }
@@ -594,6 +597,7 @@ export function bindTasks(app, helpers) {
       });
       return;
     }
+    if (action === 'discard-edit' && !edit.busy) { resetEdit(); render(); return; }
     if (action === 'edit-cancel') {
       const focus = edit.kind === 'task' && edit.id ? `task-${edit.id}` : edit.kind === 'room' && edit.id ? `room-${edit.id}` : 'add-room';
       queueSave(async () => {

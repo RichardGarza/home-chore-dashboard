@@ -18,9 +18,15 @@ A touch-first wall dashboard that shows today's chores as big cards. Tap a card,
 | Settings | 7-day plan with a 1–12 daily limit, tasks by room with rename/reschedule/remove, rooms add/edit/remove, photos, trash day, and postpone priority. Settings save automatically. People stays a later-sprint placeholder. Sharing and time estimates stay off |
 | Photo frame | Add photos in Settings from an iPhone or iPad. Each is shrunk on the device to 2560 px on its long side (about 0.3 to 1.5 MB), saved on this app's volume, and shown one a day with no repeats until all have had a turn. When the last card goes, the photo fills the screen and the header fades after 8 seconds. Folder picking was not built, because the iPad can't open folders |
 | Chore pictures | Drawn in `design/pictures/` and copied to `public/pictures/`. The current cards are text-forward and do not show them |
-| GitHub repository | Local repository only. No remote is configured. The intended GitHub repo is private `home-chore-dashboard` |
-| Railway | Not set up. `railway.json` is ready but hasn't been tried |
+| GitHub repository | Local `main` tracks `origin/main` at `RichardGarza/home-chore-dashboard` |
+| Railway | Local configuration is in `railway.json`. Live deployment and volume persistence are unverified |
 | Real-device and home-screen checks | Still open. Spoken-task and full iPad/iPhone acceptance are not marked |
+
+### Latest local checks
+
+The Node tests use temporary homes. A separate one-off Chromium pass used an isolated copy, system fonts, simulated touch and synthetic images. It exercised setup, adding and editing, settings persistence, failed saves, Undo, upload and the frame. Layout checks covered 1–12 cards at eight phone and tablet sizes, repeated with long names and priority notes. These checks do not establish real-user usability, Safari camera conversion, physical iPad sharpness or home-screen behavior.
+
+Keep original photos. Restoring a JSON snapshot can bring back references to deleted files. A missing frame image falls back to the drawn scene. If file cleanup fails after removal, the app warns that the file remains on the volume. There is no photo backup or automatic cleanup of orphaned JPEGs.
 
 ## Run it
 
@@ -28,7 +34,7 @@ Needs Node 20 or newer. There is nothing to install.
 
 ```bash
 npm run dev     # http://localhost:3000, restarts when you save a file
-npm test        # 49 tests
+npm test        # 57 tests
 ```
 
 With no PIN set, only this computer can open the app. To try it on a phone at home, run `APP_PIN=<your PIN> npm run dev` and open the computer's address on port 3000.
@@ -58,7 +64,7 @@ The server also serves `shared/`, so the setup screen can import `/shared/templa
 | `GET /api/state` | Everything a screen needs |
 | `POST /api/action` `{type, ...}` | Makes one change and returns the new state, plus `result` |
 | `GET /api/events` | Live updates. Reload the state when a new number arrives |
-| `POST /api/photos` | Adds one photo. Send JPEG only, up to 10 MB. The screens shrink photos first. `result` has the photo's `id`, `width`, `height` and `bytes`. HEIC, PNG, video and damaged files are refused with a message that says why. Up to 200 photos and 300 MB in all |
+| `POST /api/photos` | Adds one photo. Send JPEG only, up to 10 MB. The screens shrink photos first. `result` has the photo's `id`, `width`, `height` and `bytes`. The server checks JPEG headers and the end marker. It rejects raw HEIC, PNG, video and common truncation errors. It does not decode every pixel. Up to 200 photos and 300 MB in all |
 | `GET /photos/<id>`, `DELETE /api/photos/<id>` | Shows or removes a photo |
 | `GET /health` | For Railway |
 
@@ -102,19 +108,19 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 
 ## Put it online
 
-1. **GitHub,** from this folder: `gh repo create home-chore-dashboard --private --source=. --push`
+1. **GitHub** already has a configured remote. Use the existing private `RichardGarza/home-chore-dashboard` repository and its `main` branch.
 2. **Railway:** New Project, then GitHub repo, then pick `home-chore-dashboard`.
 3. **Volume:** attach a new volume to this chore service, with the mount path `/data`. Don't reuse the Baby Tracker volume: each Railway volume belongs to one service, and this app keeps `home.json`, its snapshots and the photos together on its own. The app finds it by itself. Without a volume, the API returns 503 and nothing is saved to ephemeral storage. Photos use about 0.5 to 1 MB each, so 20 photos is roughly 15 MB.
 4. **PIN:** add a variable named `APP_PIN`. Use 6 digits or more. The app stays closed online until this is set.
 5. **Address:** under the service's networking settings, generate a domain.
 
-After that, every push to the main branch deploys.
+Run one instance with Node 20 or newer. The server listens on the supplied `PORT`. Check both `/health` and its `storage.ok` field. HTTP 200 alone does not confirm storage or sign-in readiness. Check the service’s automatic deployment settings before pushing.
 
 ## Notes and decisions
 
 - The daily limit counts postponed chores and trash, so no day goes over it. The current maximum is 12 chores a day. Whether that cap should be 16 is under review; the default stays 12. The 16-tile layout was not adopted.
 - The weekly planner spreads chores across the week, keeps each chore close to its nearest due date, and preserves trash weekday and explicit postpones.
-- New chores go on a lighter day in the current week. A chore already due stays close to that date, moving only as far as needed to keep the week even.
+- New chores go on a lighter day in the current week. If all seven days are full, the first due date is seven days out. A chore already due stays close to that date, moving only as far as needed to keep the week even.
 - A chore's next date counts from the day it was finished.
 - Postpone counts persist. With priority colors on, 1, 2 and 3+ postpones lean orange, and 3+ may blink unless reduced motion is on. The Options toggle defaults on.
 - Settings save automatically. Changing the daily limit, trash day or postpone-priority toggle saves right away. Task and room edits save on change; a typed name saves when you leave the box. Add task stays an explicit add action. There is no Save button for settings.
@@ -123,9 +129,9 @@ After that, every push to the main branch deploys.
 - The wall-screen default was a Windows touchscreen. Local Sprint 1 work now treats a full-screen iPad as the main shared screen, with a stacked iPhone layout. Home-screen install is still a later sprint.
 - Cards now use a warm off-white background and solid-color panels, closer to the Baby Tracker look, while keeping the chore layout and Done / Do tomorrow split.
 - Missing trash day skips to the next week.
-- Data is JSON on the volume: `home.json` plus 30 daily snapshots. Each save is written to a temporary copy, flushed, then swapped in. If `home.json` is damaged, it is kept and the newest good snapshot is restored. On Railway with no volume, the API returns 503 rather than saving where a deploy would wipe it. Locally, `data/` is used and no volume is needed. One server only: don't run two copies on the same volume.
+- Data is JSON on the volume: `home.json` plus 30 daily snapshots. Each save is written to a temporary copy, flushed, then swapped in. If `home.json` is damaged, it is kept and the newest good snapshot is restored. On Railway only the attached volume path is used. Without it the API returns 503 even if DATA_DIR is set. If damaged files exist and no readable snapshot remains, restore a good home.json and restart. Setup will stay closed to prevent overwriting the home. Locally, `data/` is used and no volume is needed. One server only: don't run two copies on the same volume.
 - Photos live in `photos/` on the same volume, one JPEG per photo, written to a temporary copy, flushed and swapped in. They are not part of the 30 daily snapshots, which only cover `home.json`. Keep the originals on the phone until backup and restore (Sprint 6) exists.
-- Photos are shrunk on the device that adds them: 2560 px on the long side, JPEG at 86% quality. That stays sharp full screen on every current iPad. Re-drawing the photo also drops where it was taken and other camera details.
+- Photos are shrunk on the device that adds them: 2560 px on the long side, JPEG at 86% quality. Smaller originals are never enlarged during upload and may look soft full screen. Re-drawing the photo also drops where it was taken and other camera details.
 - iPhones usually hand Safari a JPEG copy of HEIC photos when you pick from Photos. Safari can also open HEIC itself. Chrome and Edge on a computer can't, and say so.
 - A photo the same shape as the screen fills it. A tall photo on a wide screen, or the other way round, shows whole over a soft, dimmed copy of itself.
 - Changing the PIN signs every device out.
@@ -146,3 +152,4 @@ After that, every push to the main branch deploys.
 | December 20, 2026 | Merged Railway JSON storage safeguards into the main project: flushed atomic saves of `home.json`, 30 daily snapshots, snapshot recovery, and 503 if the volume is missing. Local `data/` still works without a volume. Sprint 3 screens, automatic setting saves and the 12-chore daily cap stayed in place. Nothing new was pushed. Tests: 44 |
 | December 20, 2026 | Redid the look in the house colors with Gabarito and Figtree: room-colored cards on a drawn scene that finished cards reveal, a one-row iPhone header, compact phone cards, and pinned buttons in phone sheets. Checked at 12 sizes with 1 to 12 cards. Behaviour unchanged |
 | December 20, 2026 | Added photos: upload from iPhone or iPad, shrunk on the device, saved on this app's volume, one a day with no repeats, revealed behind finished cards and full screen once chores are done. Clear messages for HEIC, video, damaged and oversized files. Tested with synthetic images only. Real-device checks still open. Tests: 49 |
+| December 20, 2026 | Local review added settings shortcuts, recovery from failed edits and photo loads, long-title fitting, more reliable taps and Undo, and safeguards for setup, scheduling and storage. All 57 Node tests passed. Physical-device and backup checks remain open. |

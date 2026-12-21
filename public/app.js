@@ -123,7 +123,14 @@ async function refresh() {
     return;
   }
   try {
+    const previous = ui.state;
     const next = await api('/api/state');
+    if (savingNow() || previous !== ui.state) {
+      if (savingNow()) ui.missedRefresh = true;
+      else if (ui.state && next.version !== ui.state.version) refresh();
+      return;
+    }
+    if (next.version === previous?.version) return;
     forgetStaleUndo(next);
     ui.state = overlayLocal(next);
     ui.loading = false;
@@ -157,7 +164,7 @@ async function load() {
     if (error.status === 401) signedOut();
     else {
       ui.loading = false;
-      app.innerHTML = `<section class="screen wait"><div class="wait-card"><h1>Home Chore Dashboard</h1><p>${esc(error.message)}</p></div></section>`;
+      app.innerHTML = `<section class="screen wait"><div class="wait-card"><h1>Home Chore Dashboard</h1><p>${esc(error.message)}</p><button class="solid" data-act="retry">Try again</button></div></section>`;
       return;
     }
   }
@@ -238,12 +245,13 @@ async function change(type, id) {
   ui.animating.add(id);
   ui.saving.add(id);
   ui.pending = { type, id };
-  showUndo();
+  ui.undoUntil = 0;
   render();
 
   const animate = (async () => {
     if (reduceMotion()) return;
     if (type === 'done') await new Promise((resolve) => setTimeout(resolve, 250));
+    if (!ui.animating.has(id)) return;
     ui.fading.add(id);
     render();
     await new Promise((resolve) => setTimeout(resolve, 450));
@@ -272,7 +280,10 @@ async function change(type, id) {
     ui.animating.delete(id);
     ui.fading.delete(id);
     ui.saving.delete(id);
-    if (!ui.saving.size) ui.pending = null;
+    if (!ui.saving.size) {
+      ui.pending = null;
+      if (ui.undoVersion && ui.state?.version === ui.undoVersion) showUndo();
+    }
     render();
     flushMissedRefresh();
   }
@@ -292,9 +303,9 @@ function cardHtml(state, slot) {
   const showPriority = priorityOn(state) && slot.status === 'open' && pushed > 0;
   const level = showPriority ? Math.min(pushed, 3) : 0;
   const note = showPriority ? pushLabel(pushed) : '';
-  const aria = note ? `${task.name}. ${note}` : task.name;
+  const aria = [task.name, roomName(state, task.room), note].filter(Boolean).join('. ');
   const hidden = gone || fading;
-  return `<article class="card ${slot.status}${gone ? ' gone' : ''}${fading ? ' fading' : ''}${slot.status === 'open' ? ' open' : ''}${level ? ` priority-${level}` : ''}" data-id="${task.id}" data-tone="${tone}" data-priority="${level}"${hidden ? ' aria-hidden="true"' : ''}>
+  return `<article class="card ${slot.status}${gone ? ' gone' : ''}${fading ? ' fading' : ''}${level ? ` priority-${level}` : ''}" data-id="${task.id}" data-tone="${tone}" data-priority="${level}"${hidden ? ' aria-hidden="true"' : ''}>
     <div class="meta">
       <div class="label">${esc(roomName(state, task.room))}</div>
       <h2>${esc(task.name)}</h2>
@@ -333,6 +344,23 @@ function renderWait(title, copy) {
 }
 
 function applyChoiceSplits() {
+  // On the fixed tablet grid, shrink only titles that would clip a name or priority note.
+  // Reset on rotation so they can grow again. Phone cards grow with their content.
+  const titles = [...app.querySelectorAll('.board .card .meta h2')];
+  for (const title of titles) title.style.fontSize = '';
+  if (matchMedia('(min-width: 701px) and (min-height: 501px)').matches) {
+    for (let pass = 0; pass < 8; pass++) {
+      const changes = [];
+      for (const title of titles) {
+        const card = title.closest('.card');
+        if (card.scrollHeight <= card.clientHeight) continue;
+        const size = parseFloat(getComputedStyle(title).fontSize);
+        if (size > 16) changes.push([title, Math.max(16, Math.floor(size * 0.88))]);
+      }
+      if (!changes.length) break;
+      for (const [title, size] of changes) title.style.fontSize = size + 'px';
+    }
+  }
   // Per card: left/right when square or wider; top/bottom only when clearly taller.
   // A 5% margin keeps nearly-square cards on the left/right split.
   app.querySelectorAll('.board .card').forEach((card) => {
@@ -357,7 +385,9 @@ function toastHtml() {
 
 function renderDash() {
   const state = ui.state;
-  const slots = state.day.slots || [];
+  // A refill after postponing can leave more placeholders than the grid supports.
+  let slots = state.day.slots || [];
+  if (slots.length > 12) slots = slots.filter((slot) => slot.status === 'open' || ui.animating.has(slot.id));
   const remaining = openSlots(state).length;
   const undo = Date.now() < ui.undoUntil && ui.undoVersion && ui.state.version === ui.undoVersion;
   const photo = state.photo?.id && (state.photos || []).includes(state.photo.id);
@@ -366,6 +396,7 @@ function renderDash() {
   const opening = framed && !before?.classList.contains('framed');
   const from = opening ? app.querySelector('.board-wrap')?.getBoundingClientRect() : null;
   if (!framed) ui.quiet = false;
+  const scrollTop = app.querySelector('.board-wrap')?.scrollTop || 0;
   app.innerHTML = `<section class="screen dash${framed ? ' framed' : ''}${framed && ui.quiet ? ' quiet' : ''}">
     ${state.volatile ? '<p class="banner" role="status">This copy has no permanent storage, so chores and photos will be lost on the next deploy.</p>' : ''}
     <header class="top">
@@ -391,6 +422,7 @@ function renderDash() {
     ${toastHtml()}
   </section>`;
   applyChoiceSplits();
+  app.querySelector('.board-wrap').scrollTop = scrollTop;
   attachScenePhoto(app, state);
   if (opening && from && !reduceMotion()) {
     // The frame opens out from where the board was.
@@ -442,17 +474,20 @@ function renderSettings() {
     </header>
     <div class="settings-list">
       <p class="settings-note">Settings save as soon as you change them. Close just leaves this screen.</p>
+      <nav class="settings-jumps" aria-label="Jump to settings">
+        ${['Plan', 'Tasks', 'Rooms', 'Photos', 'Options'].map((name) =>
+          `<button type="button" class="ghost" data-act="jump" data-section="${name.toLowerCase()}-heading">${name}</button>`).join('')}
+      </nav>
       ${planSectionHtml(state, esc, planDayLabel, taskById)}
       ${tasksSectionHtml(state, esc)}
       ${roomsSectionHtml(state, esc)}
       ${photosSectionHtml(state, esc)}
       <section class="settings-block" aria-labelledby="people-heading">
         <h2 id="people-heading">People</h2>
-        <p>Sharing stays off until you turn it on in a later sprint. Every device still shows the same chores.</p>
+        <p>Every device shows the same chores. Individual assignments aren’t available yet.</p>
       </section>
       <section class="settings-block" aria-labelledby="options-heading">
         <h2 id="options-heading">Options</h2>
-        <p>Time estimates and one-tap mode stay off until a later sprint.</p>
         ${trashSectionHtml(state, esc)}
         <div class="option-row">
           <div>
@@ -583,7 +618,7 @@ function accidentalChoiceTap(event) {
   if (dt >= 250) return false;
   if (event.detail === 0) return dt < 80;
   const dist = Math.hypot(event.clientX - ui.openTap.x, event.clientY - ui.openTap.y);
-  return dist < 28 || dt < 80;
+  return dist < 28;
 }
 
 app.addEventListener('click', (event) => {
@@ -605,6 +640,11 @@ app.addEventListener('click', (event) => {
     return;
   }
   const act = target.dataset.act;
+  if (act === 'retry') { load(); return; }
+  if (act === 'jump') {
+    document.getElementById(target.dataset.section)?.scrollIntoView({ block: 'start' });
+    return;
+  }
   if (act === 'sheet') {
     if (!ui.state?.ready) return;
     ui.sheet = target.dataset.sheet;
@@ -683,6 +723,7 @@ window.addEventListener('resize', refitPhoto);
 document.addEventListener('pointerdown', wakeFrame, true);
 document.addEventListener('keydown', wakeFrame, true);
 window.addEventListener('orientationchange', scheduleChoiceSplits);
+document.fonts?.addEventListener('loadingdone', scheduleChoiceSplits);
 
 bindSetup(app, {
   esc,

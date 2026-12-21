@@ -32,9 +32,9 @@ Home Chore Dashboard is a wall touchscreen that shows only today’s chores, one
 ### Background and photo frame
 
 - **With no photos,** the background is a drawn scene that says “No more chores today. You’re free.”
-- **With a photo folder,** a different photo shows each day. Photos don’t repeat until every one has had a turn.
+- **With uploaded photos,** a different photo shows each day. Photos don’t repeat until every one has had a turn.
 - **When all cards are gone,** the photo fills the screen and the header fades after 8 seconds. A touch brings it back.
-- **Choosing the folder:** the wall screen reads a folder on that computer directly, in Chrome or Edge. The photos never leave the computer.
+- **Storage** uses the chore app’s own volume. Direct folder access was set aside for the iPad.
 - **On phones and Safari,** which can’t open folders, you upload photos instead. Uploaded photos show on every device.
 
 ### First-time setup
@@ -45,7 +45,7 @@ Home Chore Dashboard is a wall touchscreen that shows only today’s chores, one
 4. **What day does the trash go out?** This becomes a weekly chore fixed to that day.
 5. **How many chores a day at most?** The app says whether that’s enough for this home, and suggests a number if it isn’t.
 
-The local wizard covers these steps, with a live preview of the chores each room adds. Putting the home on GitHub and Railway is still an owner step.
+The local wizard covers these steps, with a live preview of the chores each room adds. Live deployment is still unverified.
 
 ### Add a task
 
@@ -159,11 +159,12 @@ Local Sprint 1 work is in place for iPad and iPhone browser checks: text-forward
 
 - [x] Room count, room questions, trash day and daily limit
 - [x] Live preview of the chores each room adds
-- [ ] GitHub repository, Railway service, storage volume and PIN
+- [x] Configure the GitHub remote
+- [ ] Verify Railway service, storage volume and PIN
 
 **Finished when** a new home can be set up on the live site and survives a redeploy.
 
-The local setup wizard is in place: room questions, live preview, trash day and daily limit. GitHub, Railway, the storage volume and the household PIN are still owner steps. The intended GitHub repo is private `home-chore-dashboard`; no remote exists yet.
+The local setup wizard is in place: room questions, live preview, trash day and daily limit. The configured remote points to `RichardGarza/home-chore-dashboard`.
 
 ### Sprint 3: Tasks and settings
 
@@ -173,7 +174,7 @@ The local setup wizard is in place: room questions, live preview, trash day and 
 
 **Finished when** a spoken task can be added in two taps after the name.
 
-Local Sprint 3 screens are in the main project: Add task with keyboard fallback and a speech button when the browser supports it, task rename/reschedule/remove, rooms, trash day, and a daily limit of 1 to 12. After the name, adding takes a schedule tap and an Add task tap. Settings save automatically. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Spoken-task and real-device acceptance are still open. Nothing new was pushed.
+Local Sprint 3 screens are in the main project: Add task with keyboard fallback and a speech button when the browser supports it, task rename/reschedule/remove, rooms, trash day, and a daily limit of 1 to 12. After the name, adding takes a schedule tap and an Add task tap. Settings save automatically. Photos are available. People remains a later-sprint placeholder. The 16-tile layout was not adopted. Spoken-task and real-device acceptance are still open. Nothing new was pushed.
 
 ### Sprint 4: Photo frame
 
@@ -199,7 +200,7 @@ Local Sprint 3 screens are in the main project: Add task with keyboard fallback 
 
 ## How it’s built
 
-One small Node server runs the whole app, with no outside packages and no build step. Railway deploys it from GitHub each time you push.
+One small Node server runs the whole app, with no outside packages and no build step. Automatic deployments depend on the Railway service settings.
 
 | Part | Choice | Reason |
 | --- | --- | --- |
@@ -220,7 +221,7 @@ One small Node server runs the whole app, with no outside packages and no build 
 
 Each has a default, so none of them holds up Sprint 1.
 
-1. **What will the wall screen be?** Default: a Windows touchscreen running Chrome. A tablet or a different browser may rule out the photo folder.
+1. **What will the wall screen be?** The current target is a full-screen iPad, with an iPhone for use on the go.
 2. **Should daily chores, like dishes, be allowed?** Default: no. They would use up the daily limit every day.
 3. **Does a postponed chore count toward tomorrow’s limit?** Default: yes, so tomorrow never goes over.
 4. **When only one card is left, should one touch finish it?** Default: no, it still offers Done or Do tomorrow. One-tap mode changes that for every card.

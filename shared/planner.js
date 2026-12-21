@@ -57,7 +57,7 @@ const fairShare = (loads, extra, max) => Math.min(max, Math.max(1, Math.ceil((lo
 // New chores have no due date yet, so they go on the lightest day under the limit.
 function lightestDay(loads, max) {
   const open = loads.map((n, i) => i).filter((i) => loads[i] < max);
-  if (!open.length) return 0;
+  if (!open.length) return 7;
   return open.sort((a, b) => loads[a] - loads[b] || a - b)[0];
 }
 
@@ -219,6 +219,7 @@ const person = (s, who) => (who == null ? null : whole(who, 0, s.settings.people
 
 const actions = {
   setup(s, a, today) {
+    need(!s.ready, 'This home is already set up. Reload to see it.');
     need(Array.isArray(a.rooms) && a.rooms.length && a.rooms.length <= MAX_ROOMS, `Add between 1 and ${MAX_ROOMS} rooms.`);
     s.rooms = a.rooms.map((r) => ({ id: s.nextId++, ...cleanRoom(r) }));
     s.settings.max = whole(a.max, 1, MAX_PER_DAY, 'Chores a day');
@@ -251,7 +252,7 @@ const actions = {
     need(s.tasks.length < 500, 'That\'s the most chores this app can hold.');
     const at = placeNew(s, today);
     const t = make(s, { name: text(a.name, 'The task'), every: oneOf(a.every, FREQS.map((f) => f[0]), 'schedule'), pic: guessPic(a.name), min: whole(a.min ?? 10, 1, 600, 'Minutes') }, roomId(s, a.room ?? 0));
-    t.who = person(s, a.who); t.due = today + at;
+    t.custom = true; t.who = person(s, a.who); t.due = today + at;
     remember(s);
     s.tasks.push(t);
     if (at === 0 && s.day.slots.filter((x) => x.status !== 'later').length < s.settings.max) s.day.slots.push({ id: t.id, status: 'open' });
@@ -267,6 +268,7 @@ const actions = {
       const clamped = Math.min(Math.max(t.due, today), today + every);
       t.due = clamped <= today + 6 ? today + placeNear(s, today, clamped, t.id) : clamped;
     }
+    if (name !== t.name || room !== t.room) t.custom = true;
     if (name !== t.name) t.pic = guessPic(name, t.pic);
     Object.assign(t, { name, room, who, min });
   },
@@ -284,7 +286,7 @@ const actions = {
     const before = old ? choresFor(old).map((c) => c.name) : [], fresh = choresFor(next), after = fresh.map((c) => c.name);
     if (old) Object.assign(old, next); else s.rooms.push({ id, ...next });
     // Swap only template chores that no longer apply. Chores the person added or renamed stay.
-    s.tasks = s.tasks.filter((t) => t.room !== id || !before.includes(t.name) || after.includes(t.name));
+    s.tasks = s.tasks.filter((t) => t.custom || t.room !== id || !before.includes(t.name) || after.includes(t.name));
     s.tasks.push(...spread(fresh.filter((c) => !before.includes(c.name)).map((c) => make(s, c, id)), today));
     s.day.slots = s.day.slots.filter((x) => s.tasks.some((t) => t.id === x.id));
     balanceWeek(s, today);

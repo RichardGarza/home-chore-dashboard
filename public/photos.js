@@ -121,7 +121,7 @@ export function photosSectionHtml(state, esc) {
   return `<section class="settings-block" aria-labelledby="photos-heading">
     <h2 id="photos-heading">Photos</h2>
     <p>A different photo shows each day, and none repeats until every one has had a turn. Finished cards reveal it, and it fills the screen once today’s chores are done.</p>
-    <p class="hint">Photos are shrunk on this device before they upload, so they stay sharp on the iPad without filling storage. Where a photo was taken is not kept.</p>
+    <p class="hint">Photos are shrunk on this device before they upload, so they stay sharp on the iPad without filling storage. Location details are removed. Keep your originals. The app’s daily backups cover chores and settings only.</p>
     <div class="photo-actions">
       <button class="solid" id="photo-add" type="button" data-photo="pick" ${up.busy || full ? 'disabled' : ''}>${up.busy ? 'Adding photos…' : 'Add photos'}</button>
       <input class="photo-input" id="photo-input" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
@@ -209,7 +209,9 @@ async function removePhoto(id) {
   setBusy(true);
   render();
   try {
-    setState(await api(`/api/photos/${encodeURIComponent(id)}`, { method: 'DELETE' }));
+    const next = await api(`/api/photos/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    setState(next);
+    if (next.warning) up.notes.push(next.warning);
     up.confirm = null;
     setFocus('photo-add');
   } catch (error) {
@@ -283,7 +285,16 @@ export function attachScenePhoto(app, state) {
     sceneImg.alt = '';
     sceneImg.decoding = 'async';
     sceneImg.dataset.id = id;
-    sceneImg.addEventListener('load', () => { sceneImg?.parentElement?.style.setProperty('--photo', `url("${src}")`); fitPhoto(); });
+    sceneImg.addEventListener('load', fitPhoto);
+    sceneImg.addEventListener('error', (event) => {
+      const image = event.currentTarget;
+      if (image !== sceneImg) return;
+      const parent = image.parentElement;
+      parent?.classList.remove('has-photo', 'photo-contain');
+      parent?.style.removeProperty('--photo');
+      image.remove();
+      sceneImg = null;
+    });
     sceneImg.src = src;
   }
   scene.classList.add('has-photo');

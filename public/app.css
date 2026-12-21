@@ -1283,3 +1283,11 @@ h1, h2, h3 {
     background-color: var(--priority-3);
   }
 }
+
+.settings-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settings-jumps .ghost { padding-inline: 14px; min-height: 44px; }
+.settings-block h2 { scroll-margin-top: 90px; }

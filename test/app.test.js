@@ -639,3 +639,86 @@ test('photo storage has a total limit, and half-written photos are cleared on st
   fs.writeFileSync(path.join(dataDir, 'photos', 'abc.jpg.tmp'), 'half');
   const again = createApp({ dataDir }); assert.equal(fs.existsSync(path.join(dataDir, 'photos', 'abc.jpg.tmp')), false); again.close();
 });
+
+test('another setup cannot replace an existing home', () => {
+  const s = home(), before = structuredClone(s);
+  assert.throws(() => apply(s, { type: 'setup', rooms: ROOMS, max: 1, trash: 1 }, T), /already set up/);
+  assert.deepEqual(s, before);
+});
+
+test('adding to a full week does not promise a card today', () => {
+  const s = home(1);
+  assert.ok(plan(s, T).every((day) => day.length === 1));
+  const result = apply(s, { type: 'addTask', name: 'Extra', every: 7 }, T);
+  assert.equal(result.firstUp, 7);
+  assert.equal(s.tasks.at(-1).due, T + 7);
+});
+
+test('custom chore with a starter name survives a room change', () => {
+  const s = kitchen(), room = s.rooms[0].id;
+  apply(s, { type: 'addTask', name: s.tasks[0].name, room, every: 30 }, T);
+  const id = s.tasks.at(-1).id;
+  apply(s, { type: 'saveRoom', room: { id: room, name: 'Test', type: 'bedroom' } }, T);
+  assert.ok(s.tasks.some((task) => task.id === id));
+});
+
+test('Railway ignores a local override without a volume', () => {
+  const dir = path.join(os.tmpdir(), crypto.randomUUID());
+  assert.equal(openStore({ RAILWAY_PROJECT_ID: 'test', DATA_DIR: dir }).store, null);
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test('unrecoverable damage cannot silently reopen setup on restart', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-'));
+  fs.writeFileSync(path.join(dir, 'home.json'), '{');
+  for (let i = 0; i < 2; i++) assert.throws(() => createStore(dir), /No readable home/);
+});
+
+test('JPEG cut off after its frame header is refused', () => {
+  assert.throws(() => checkPhoto(jpeg().subarray(0, -2)), /incomplete/);
+});
+
+test('failed storage writes leave the home and photos intact and allow retry', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-'));
+  const store = createStore(dir);
+  store.save(home());
+  const { srv, url } = await boot({ store, clock: () => new Date(T * 864e5 + 432e5) });
+  t.after(() => { srv.closeAllConnections(); srv.close(); });
+  const state = async () => (await fetch(url + '/api/state')).json();
+  const before = await state(), id = before.day.slots[0].id;
+  const save = store.save;
+  store.save = () => { throw Object.assign(new Error(), { code: 'ENOSPC' }); };
+  assert.equal((await post(url + '/api/action', { type: 'done', id })).status, 503);
+  assert.equal((await fetch(url + '/api/photos', { method: 'POST', body: jpeg() })).status, 503);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'photos')), []);
+  assert.deepEqual(await state(), before);
+  store.save = save;
+  const result = await (await post(url + '/api/action', { type: 'done', id })).json();
+  assert.equal(result.day.slots[0].status, 'done');
+  assert.equal((await post(url + '/api/action', { type: 'later', id })).status, 400);
+  assert.equal((await state()).version, result.version);
+  assert.equal(createStore(dir).getState().day.slots[0].status, 'done');
+});
+
+test('photo deletion preserves the file on save failure and reports failed cleanup separately', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-'));
+  const store = createStore(dir);
+  store.save(home());
+  const { srv, url } = await boot({ store });
+  t.after(() => { srv.closeAllConnections(); srv.close(); });
+  const upload = await fetch(url + '/api/photos', { method: 'POST', body: jpeg() });
+  const { result: { id } } = await upload.json();
+  const file = path.join(dir, 'photos', id + '.jpg');
+  const remove = () => fetch(url + '/api/photos/' + id, { method: 'DELETE' });
+  const save = store.save;
+  store.save = () => { throw Object.assign(new Error(), { code: 'EROFS' }); };
+  assert.equal((await remove()).status, 503);
+  assert.ok(fs.existsSync(file));
+  assert.deepEqual(store.getState().photos, [id]);
+  store.save = save;
+  fs.renameSync(file, file + '.copy');
+  fs.mkdirSync(file);
+  const result = await (await remove()).json();
+  assert.match(result.warning, /still on the storage volume/);
+  assert.deepEqual(result.photos, []);
+});
