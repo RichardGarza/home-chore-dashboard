@@ -64,7 +64,7 @@ Every settings change **saves by itself** as soon as you make it. A typed task o
 - **7-day plan:** see the whole week and change the daily limit from 1 to 12. The new limit saves right away.
 - **Tasks:** every chore by room. Tap one to rename, reschedule or remove it. Those edits save on change. Assigning a person waits until sharing is turned on.
 - **Rooms:** add, edit or remove rooms. Edits to an existing room save on change. Adding a room stays an explicit Add room action. Running setup again is still later work.
-- **Photos:** pick a folder or upload. This section is still a later-sprint placeholder.
+- **Photos:** add photos from a phone or iPad, see them all, and remove any. Folder picking is not built, because the iPad and iPhone can’t open folders.
 - **People:** switch sharing on, then name up to 5 people. Chores split evenly until you assign them. This section is still a later-sprint placeholder.
 - **Options:** postpone priority colors live here and default on. Trash day can be changed here, and the new day saves right away. Time estimates and one-tap mode come later.
 
@@ -177,11 +177,11 @@ Local Sprint 3 screens are in the main project: Add task with keyboard fallback 
 
 ### Sprint 4: Photo frame
 
-- [ ] Pick a folder on the wall screen, and remember it after a restart
-- [ ] Upload from phones, shrunk before sending
-- [ ] A new photo each day, and full-screen frame mode when chores are done
+- [ ] Pick a folder on the wall screen, and remember it after a restart (not built: the main screen is now an iPad, which can’t open folders. Upload covers it)
+- [x] Upload from phones, shrunk before sending
+- [x] A new photo each day, and full-screen frame mode when chores are done
 
-**Finished when** clearing the last card leaves only the photo.
+**Finished when** clearing the last card leaves only the photo. Done locally with synthetic photos; still to try on a real iPhone and iPad.
 
 ### Sprint 5: People and options
 

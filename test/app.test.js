@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { emptyState, apply, plan, startDay, weekday, dayNumber } from '../shared/planner.js';
-import { createApp, openStore, createStore } from '../server.js';
+import { emptyState, apply, plan, startDay, weekday, dayNumber, addPhoto, removePhoto, pickPhoto, MAX_PHOTOS } from '../shared/planner.js';
+import { createApp, openStore, createStore, checkPhoto } from '../server.js';
 
 const T = dayNumber(new Date('2026-12-21T20:00:00Z'), 'America/Los_Angeles'); // a Monday
 const ROOMS = [{ name: 'Kitchen', type: 'kitchen' }, { name: 'Living room', type: 'common', floor: 'rug' }, { name: 'Bathroom', type: 'bathroom' }, { name: 'Bedroom', type: 'bedroom', floor: 'hard', basket: true }, { name: 'Piano room', type: 'common', floor: 'hard' }];
@@ -312,6 +312,12 @@ test('undo after finishing a chore restores the balanced week', () => {
   assert.equal(s.day.slots.find((x) => x.id === id).status, 'open');
 });
 
+// A synthetic JPEG: start marker, a frame header with the size, padding, end marker. No real photos.
+const jpeg = (w = 2560, h = 1920, pad = 64) => Buffer.concat([
+  Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00]),
+  Buffer.from([0xff, 0xc0, 0x00, 0x11, 0x08, h >> 8, h & 255, w >> 8, w & 255, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01]),
+  crypto.randomBytes(pad), Buffer.from([0xff, 0xd9])
+]);
 const boot = async (opt) => { const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-')); const srv = createApp({ dataDir, ...opt }); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); return { srv, dataDir, url: `http://127.0.0.1:${srv.address().port}` }; };
 const post = (url, body, headers = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
@@ -326,7 +332,7 @@ test('the server: PIN, saving, photos, restart', async () => {
   assert.equal((await post(url + '/api/action', { type: 'addTask', name: '', every: 7 }, h)).status, 400);
   const up = (b) => fetch(url + '/api/photos', { method: 'POST', headers: h, body: b });
   assert.equal((await up(Buffer.from('<svg>'))).status, 400);
-  const p = (await (await up(Buffer.from([0xff, 0xd8, 0xff, 1, 2]))).json()).photos[0];
+  const p = (await (await up(jpeg())).json()).photos[0];
   assert.equal((await fetch(`${url}/photos/${p}`)).status, 401);
   assert.equal((await fetch(`${url}/photos/${p}`, { headers: h })).headers.get('content-type'), 'image/jpeg');
   for (const bad of ['/../server.js', '/%2e%2e/server.js', '/..%2fpackage.json', '/shared/../data/home.json']) assert.notEqual((await fetch(url + bad)).status, 200);
@@ -551,4 +557,85 @@ test('a Railway volume path is used when it is attached', () => {
   assert.ok(opened.store);
   assert.equal(opened.store.info().path, volume);
   assert.equal(opened.store.info().volume, true);
+});
+
+test('one photo a day, and none repeats until every photo has had a turn', () => {
+  const s = home(), ids = ['a', 'b', 'c', 'd', 'e'];
+  assert.equal(s.photo, null);
+  addPhoto(s, 'a', T); assert.equal(s.photo.id, 'a');
+  for (const id of ids.slice(1)) addPhoto(s, id, T);
+  assert.equal(s.photo.id, 'a', 'adding photos keeps today\'s');
+  const shown = [s.photo.id];
+  for (let d = T + 1; d < T + 5; d++) { startDay(s, d); shown.push(s.photo.id); }
+  assert.deepEqual([...shown].sort(), ids);
+  startDay(s, T + 5); assert.notEqual(s.photo.id, shown[4], 'a new round does not repeat yesterday');
+  const today = s.photo.id; removePhoto(s, today, T + 5);
+  assert.ok(s.photo && s.photo.id !== today && s.photos.length === 4);
+  for (const id of [...s.photos]) removePhoto(s, id, T + 5);
+  assert.equal(s.photo, null); assert.deepEqual(s.photoSeen, []);
+});
+test('the photo list has a ceiling', () => {
+  const s = home();
+  for (let i = 0; i < MAX_PHOTOS; i++) addPhoto(s, `p${i}`, T);
+  assert.throws(() => addPhoto(s, 'one-more', T), /up to 200 photos/);
+  assert.equal(pickPhoto(s, T), s.photo.id);
+});
+test('photo files are checked for format before saving', () => {
+  assert.deepEqual(checkPhoto(jpeg(4032, 3024)), { width: 4032, height: 3024 });
+  const box = (brand) => Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftyp' + brand), Buffer.alloc(24)]);
+  assert.throws(() => checkPhoto(box('heic')), /HEIC/);
+  assert.throws(() => checkPhoto(box('qt  ')), /video/);
+  assert.throws(() => checkPhoto(Buffer.from('\x89PNG\r\n\x1a\n0000000000', 'latin1')), /JPEG/);
+  assert.throws(() => checkPhoto(Buffer.from('hello, not a photo')), /isn't a photo/);
+  assert.throws(() => checkPhoto(jpeg().subarray(0, 24)), /damaged or incomplete/);
+  assert.throws(() => checkPhoto(Buffer.alloc(0)), /empty/);
+});
+test('photos upload to the data volume, show, survive a restart, and can be removed', async () => {
+  let now = new Date('2026-12-21T20:00:00Z');
+  const { srv, dataDir, url } = await boot({ passcode: 'test-code', clock: () => now });
+  const h = { cookie: (await post(url + '/api/login', { code: 'test-code' })).headers.get('set-cookie').split(';')[0] };
+  await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' }, h);
+  const up = (b) => fetch(url + '/api/photos', { method: 'POST', headers: { ...h, 'Content-Type': 'image/jpeg' }, body: b });
+  assert.equal((await fetch(url + '/api/photos', { method: 'POST', body: jpeg() })).status, 401);
+  const files = Array.from({ length: 20 }, (_, i) => jpeg(i % 2 ? 1920 : 2560, i % 2 ? 2560 : 1920, 2000 + i));
+  let last;
+  for (const f of files) { const r = await up(f); assert.equal(r.status, 200); last = await r.json(); }
+  assert.equal(last.photos.length, 20); assert.ok(last.photos.includes(last.photo.id));
+  assert.deepEqual([last.result.width, last.result.height], [1920, 2560]);
+  const onDisk = fs.readdirSync(path.join(dataDir, 'photos')).filter((n) => n.endsWith('.jpg'));
+  assert.equal(onDisk.length, 20);
+  const got = await fetch(`${url}/photos/${last.photos[3]}`, { headers: h });
+  assert.equal(got.headers.get('content-type'), 'image/jpeg');
+  assert.ok(Buffer.from(await got.arrayBuffer()).equals(files[3]));
+  assert.equal((await fetch(`${url}/photos/${last.photos[3]}`)).status, 401);
+  // Failures leave nothing behind.
+  const heic = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic'), Buffer.alloc(40)]);
+  const bad = await up(heic); assert.equal(bad.status, 400); assert.match((await bad.json()).error, /HEIC/);
+  const big = await up(Buffer.concat([jpeg(), Buffer.alloc(11 * 1048576)])); assert.equal(big.status, 413); assert.match((await big.json()).error, /too big/);
+  assert.equal(fs.readdirSync(path.join(dataDir, 'photos')).length, 20);
+  // A new day brings a different photo.
+  const first = last.photo.id; now = new Date('2026-12-22T20:00:00Z');
+  const next = await (await fetch(url + '/api/state', { headers: h })).json();
+  assert.notEqual(next.photo.id, first);
+  await new Promise((r) => { srv.closeAllConnections(); srv.close(r); });
+  const again = createApp({ dataDir, passcode: 'test-code', clock: () => now }); await new Promise((r) => again.listen(0, '127.0.0.1', r));
+  const u2 = `http://127.0.0.1:${again.address().port}`;
+  const kept = await (await fetch(u2 + '/api/state', { headers: h })).json();
+  assert.equal(kept.photos.length, 20); assert.equal(kept.photo.id, next.photo.id);
+  assert.equal((await fetch(`${u2}/photos/${kept.photo.id}`, { headers: h })).status, 200);
+  const gone = await (await fetch(`${u2}/api/photos/${kept.photo.id}`, { method: 'DELETE', headers: h })).json();
+  assert.equal(gone.photos.length, 19); assert.notEqual(gone.photo.id, kept.photo.id);
+  assert.equal(fs.existsSync(path.join(dataDir, 'photos', kept.photo.id + '.jpg')), false);
+  assert.equal((await fetch(`${u2}/photos/${kept.photo.id}`, { headers: h })).status, 404);
+  again.closeAllConnections(); again.close();
+});
+test('photo storage has a total limit, and half-written photos are cleared on start', async () => {
+  const { srv, dataDir, url } = await boot({ photoTotalBytes: 5000 });
+  await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' });
+  const up = (b) => fetch(url + '/api/photos', { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: b });
+  assert.equal((await up(jpeg(2560, 1920, 3000))).status, 200);
+  const full = await up(jpeg(2560, 1920, 3000)); assert.equal(full.status, 400); assert.match((await full.json()).error, /storage is full/);
+  srv.closeAllConnections(); srv.close();
+  fs.writeFileSync(path.join(dataDir, 'photos', 'abc.jpg.tmp'), 'half');
+  const again = createApp({ dataDir }); assert.equal(fs.existsSync(path.join(dataDir, 'photos', 'abc.jpg.tmp')), false); again.close();
 });

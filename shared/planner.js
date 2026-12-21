@@ -19,7 +19,7 @@ const whole = (v, lo, hi, what) => { need(Number.isInteger(v) && v >= lo && v <=
 export const emptyState = () => ({
   v: 1, ready: false, nextId: 1, rooms: [], tasks: [],
   settings: { max: 4, trash: 2, multi: false, people: ['Person 1', 'Person 2'], time: false, oneTap: false, priority: true, tz: 'America/Los_Angeles' },
-  day: { date: null, slots: [] }, photos: [], undo: null
+  day: { date: null, slots: [] }, photos: [], photo: null, photoSeen: [], undo: null
 });
 
 const isDue = (t, day) => (t.pin != null ? t.pin <= day : t.fix != null ? weekday(day) === t.fix && t.due <= day : t.due <= day);
@@ -156,7 +156,45 @@ export function startDay(s, today) {
   balanceWeek(s, today);
   s.day = { date: today, slots: pickDay(s.tasks, today, s.settings.max).map((t) => ({ id: t.id, status: 'open' })) };
   s.undo = null;
+  pickPhoto(s, today);
   return true;
+}
+
+// Photo frame: one photo a day. No photo repeats until every photo has had a turn.
+// s.photo is today's pick, {date, id}. s.photoSeen lists the photos shown in this round.
+export const MAX_PHOTOS = 200;
+const spin = (day) => Math.floor(Math.abs(Math.sin(day * 12.9898) * 43758.5453) * 1e6);
+export const needsPhoto = (s, today) => {
+  const photos = s.photos || [];
+  if (!photos.length) return s.photo != null;
+  return !s.photo || s.photo.date !== today || !photos.includes(s.photo.id);
+};
+export function pickPhoto(s, today) {
+  const photos = s.photos || [];
+  s.photoSeen = (s.photoSeen || []).filter((id) => photos.includes(id));
+  if (!photos.length) { s.photo = null; s.photoSeen = []; return null; }
+  if (!needsPhoto(s, today)) return s.photo.id;
+  let fresh = photos.filter((id) => !s.photoSeen.includes(id));
+  if (!fresh.length) {
+    // A new round. Avoid showing yesterday's photo two days running.
+    s.photoSeen = [];
+    fresh = photos.length > 1 ? photos.filter((id) => id !== s.photo?.id) : photos;
+  }
+  const id = fresh[spin(today) % fresh.length];
+  s.photo = { date: today, id };
+  s.photoSeen.push(id);
+  return id;
+}
+export function addPhoto(s, id, today) {
+  need(typeof id === 'string' && id, 'That photo is missing.');
+  need((s.photos || []).length < MAX_PHOTOS, `You can keep up to ${MAX_PHOTOS} photos. Remove some to add more.`);
+  s.photos = [...(s.photos || []), id];
+  pickPhoto(s, today);
+}
+export function removePhoto(s, id, today) {
+  s.photos = (s.photos || []).filter((x) => x !== id);
+  if (s.photo?.id === id) s.photo = null;
+  pickPhoto(s, today);
 }
 
 export function plan(s, today) {

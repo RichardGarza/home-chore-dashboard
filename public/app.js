@@ -3,6 +3,7 @@ import {
   addSheetHtml, bindTasks, planSectionHtml, resetAdd, resetEdit, restoreEditorFocus,
   flushEditor, rememberEditorFocus, roomsSectionHtml, settingsEditing, stopVoice, tasksSectionHtml, trashSectionHtml
 } from './tasks.js';
+import { attachScenePhoto, bindPhotos, photosSectionHtml, refitPhoto, resetPhotos } from './photos.js';
 
 const app = document.getElementById('app');
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -33,6 +34,7 @@ const ui = {
   events: null,
   busy: false,
   missedRefresh: false,
+  quiet: false,
   loading: true
 };
 
@@ -358,7 +360,13 @@ function renderDash() {
   const slots = state.day.slots || [];
   const remaining = openSlots(state).length;
   const undo = Date.now() < ui.undoUntil && ui.undoVersion && ui.state.version === ui.undoVersion;
-  app.innerHTML = `<section class="screen dash">
+  const photo = state.photo?.id && (state.photos || []).includes(state.photo.id);
+  const framed = !!photo && !remaining && !ui.animating.size;
+  const before = app.querySelector('.screen.dash');
+  const opening = framed && !before?.classList.contains('framed');
+  const from = opening ? app.querySelector('.board-wrap')?.getBoundingClientRect() : null;
+  if (!framed) ui.quiet = false;
+  app.innerHTML = `<section class="screen dash${framed ? ' framed' : ''}${framed && ui.quiet ? ' quiet' : ''}">
     ${state.volatile ? '<p class="banner" role="status">This copy has no permanent storage, so chores and photos will be lost on the next deploy.</p>' : ''}
     <header class="top">
       <div class="brand">Home chores</div>
@@ -383,6 +391,37 @@ function renderDash() {
     ${toastHtml()}
   </section>`;
   applyChoiceSplits();
+  attachScenePhoto(app, state);
+  if (opening && from && !reduceMotion()) {
+    // The frame opens out from where the board was.
+    const scene = app.querySelector('.scene');
+    scene?.style.setProperty('--from', `inset(${Math.round(from.top)}px ${Math.round(innerWidth - from.right)}px ${Math.round(innerHeight - from.bottom)}px ${Math.round(from.left)}px round 34px)`);
+    scene?.classList.add('opening');
+  }
+  frameTimer(framed);
+}
+
+// In frame mode the header fades after 8 seconds. A touch or a key brings it back.
+let quietTimer = 0;
+function frameTimer(framed) {
+  if (!framed) { clearTimeout(quietTimer); quietTimer = 0; return; }
+  if (ui.quiet || quietTimer) return;
+  quietTimer = setTimeout(() => {
+    quietTimer = 0;
+    const dash = app.querySelector('.screen.dash.framed');
+    if (!dash || ui.sheet) return;
+    ui.quiet = true;
+    dash.classList.add('quiet');
+  }, 8000);
+}
+function wakeFrame() {
+  const dash = app.querySelector('.screen.dash.framed');
+  if (!dash) return;
+  ui.quiet = false;
+  dash.classList.remove('quiet');
+  clearTimeout(quietTimer);
+  quietTimer = 0;
+  frameTimer(true);
 }
 
 function planDayLabel(state, index) {
@@ -406,10 +445,7 @@ function renderSettings() {
       ${planSectionHtml(state, esc, planDayLabel, taskById)}
       ${tasksSectionHtml(state, esc)}
       ${roomsSectionHtml(state, esc)}
-      <section class="settings-block" aria-labelledby="photos-heading">
-        <h2 id="photos-heading">Photos</h2>
-        <p>Choosing a folder or uploading photos comes in a later sprint.</p>
-      </section>
+      ${photosSectionHtml(state, esc)}
       <section class="settings-block" aria-labelledby="people-heading">
         <h2 id="people-heading">People</h2>
         <p>Sharing stays off until you turn it on in a later sprint. Every device still shows the same chores.</p>
@@ -501,7 +537,11 @@ function render() {
     return;
   }
   if (ui.sheet === 'settings') {
+    const scroller = app.querySelector('.screen.settings');
+    const scrollTop = scroller ? scroller.scrollTop : 0;
     renderSettings();
+    const fresh = app.querySelector('.screen.settings');
+    if (fresh && scrollTop) fresh.scrollTop = scrollTop;
     if (restoreEditorFocus()) {
       ui.settingsFocus = '';
       return;
@@ -571,7 +611,7 @@ app.addEventListener('click', (event) => {
     ui.settingsFocus = 'settings-close';
     closeChoices();
     if (ui.sheet === 'add') resetAdd();
-    if (ui.sheet === 'settings') resetEdit();
+    if (ui.sheet === 'settings') { resetEdit(); resetPhotos(); }
     render();
     return;
   }
@@ -639,6 +679,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 window.addEventListener('pageshow', () => { refresh(); });
 window.addEventListener('online', () => { refresh(); });
 window.addEventListener('resize', scheduleChoiceSplits);
+window.addEventListener('resize', refitPhoto);
+document.addEventListener('pointerdown', wakeFrame, true);
+document.addEventListener('keydown', wakeFrame, true);
 window.addEventListener('orientationchange', scheduleChoiceSplits);
 
 bindSetup(app, {
@@ -652,6 +695,19 @@ bindSetup(app, {
     render();
   },
   onAuth: signedOut
+});
+
+bindPhotos(app, {
+  api,
+  render,
+  getState: () => ui.state,
+  setState(state) { ui.state = overlayLocal(state); },
+  onAuth: signedOut,
+  showToast,
+  setFocus(id) { ui.settingsFocus = id; },
+  isBusy: savingNow,
+  setBusy(value) { ui.busy = value; },
+  flushMissedRefresh
 });
 
 bindTasks(app, {

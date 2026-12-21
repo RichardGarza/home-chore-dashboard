@@ -263,6 +263,83 @@ h1, h2, h3 {
   color: var(--harbor);
 }
 
+/* With photos, today's photo replaces the drawing. */
+.scene-photo {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scene.has-photo { background: var(--ink); }
+.scene.has-photo::after { display: none; }
+
+/* A soft, dimmed copy of the photo fills the edges when its shape doesn't match the screen. */
+.scene.has-photo::before {
+  top: -6%;
+  right: -6%;
+  bottom: -6%;
+  left: -6%;
+  width: auto;
+  aspect-ratio: auto;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--photo, none) center / cover no-repeat;
+  filter: blur(36px) brightness(0.7) saturate(1.1);
+  opacity: 0;
+}
+
+.scene.has-photo.photo-contain::before { opacity: 1; }
+.scene.has-photo.photo-contain .scene-photo { object-fit: contain; }
+
+/* The words stay for screen readers; the photo speaks for itself. */
+.scene.has-photo > div {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Frame mode: today's chores are done, and the photo fills the screen. */
+.framed .scene {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  border-radius: 0;
+}
+
+.framed .top,
+.framed .banner {
+  position: relative;
+  z-index: 6;
+}
+
+.framed .brand {
+  flex: 0 1 auto;
+  margin-right: auto;
+  padding: 6px 18px 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.framed .tool { box-shadow: none; background: rgba(255, 255, 255, 0.92); }
+.framed .tool.undo { background: var(--sun); }
+.framed .top { transition: opacity 0.6s ease; }
+.framed.quiet .top { opacity: 0; pointer-events: none; }
+.framed .board { pointer-events: none; }
+
+@keyframes frame-open {
+  from { clip-path: var(--from); }
+  to { clip-path: inset(0 round 0); }
+}
+
+.framed .scene.opening { animation: frame-open 0.7s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
+
 .board {
   position: absolute;
   inset: var(--mat);
@@ -810,6 +887,106 @@ h1, h2, h3 {
   box-shadow: none;
 }
 
+/* Photos in Settings */
+
+.photo-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.photo-actions .solid { min-height: 52px; padding: 0 26px; font-size: 18px; }
+.photo-actions .solid:disabled { opacity: 0.55; }
+.settings-block .photo-count { color: var(--ink); font-weight: 700; }
+
+/* Kept in the page (not display:none) so Safari lets the Add photos button open it. */
+.photo-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.settings-block .photo-status { margin-top: 12px; color: var(--ink); font-weight: 700; }
+.photo-status:empty { display: none; }
+
+.photo-notes {
+  margin-top: 10px;
+  padding: 12px 16px 12px 34px;
+  border-radius: var(--radius-small);
+  background: var(--rinse);
+  display: grid;
+  gap: 6px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.photo-grid {
+  list-style: none;
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.photo-tile {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--rinse-deep);
+}
+
+.photo-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photo-tile.today { outline: 4px solid var(--sun); outline-offset: -4px; }
+
+.photo-today {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--sun);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.photo-remove {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.photo-confirm {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  align-content: end;
+  padding: 6px;
+  background: rgba(16, 49, 47, 0.55);
+}
+
+.photo-confirm .ghost, .photo-confirm .solid { min-height: 48px; min-width: 0; padding: 0 4px; font-size: 15px; }
+
 /* PIN and waiting screens */
 
 .login, .wait {
@@ -1038,7 +1215,9 @@ h1, h2, h3 {
   .board[data-n="4"] .choice { font-size: 26px; }
 
   .scene { display: none; border-radius: var(--radius); }
-  .scene.show { display: grid; }
+  .scene.show, .framed .scene { display: grid; }
+  .framed .scene { border-radius: 0; }
+  .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .scene h2 { font-size: 40px; }
   .scene p { font-size: 24px; }
 
@@ -1095,7 +1274,8 @@ h1, h2, h3 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card, .scene, .scene > div { transition: none; }
+  .card, .scene, .scene > div, .framed .top { transition: none; }
+  .framed .scene.opening { animation: none; }
   .scene > div { transform: none; }
   .tool:active, .ghost:active, .solid:active, .pad button:active, .pick:active, .task-row:active { transform: none; }
   .card.priority-3.open:not(.done):not(.fading):not(.gone) {

@@ -4,22 +4,63 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { emptyState, startDay, plan, weeklyLoad, apply, dayNumber, BadInput } from './shared/planner.js';
+import { emptyState, startDay, plan, weeklyLoad, apply, dayNumber, BadInput, addPhoto, removePhoto, needsPhoto, pickPhoto, MAX_PHOTOS } from './shared/planner.js';
 import { createStore, openStore } from './store.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const MB = 1048576, MAX_PHOTOS = 1000;
+const MB = 1048576;
+// Photos are shrunk on the phone before upload, to about 0.3 to 1.5 MB each. These limits leave
+// room on a small Railway volume (0.5 GB on the Free and Trial plans).
+export const PHOTO_MAX_BYTES = 10 * MB, PHOTO_TOTAL_BYTES = 300 * MB;
+
+// Read a JPEG's size from its frame header, or say why the file can't be used.
+export function checkPhoto(buf) {
+  const head = buf.subarray(0, 32).toString('latin1');
+  if (buf.length < 4) throw new BadInput('That file is empty or cut short.');
+  if (/^[\s\S]{4}ftyp(heic|heix|hevc|heim|heis|mif1|msf1)/.test(head)) throw new BadInput('That is an iPhone HEIC photo this browser could not convert. Add it from the Photos picker on an iPhone or iPad, or save it as JPEG first.');
+  if (/^[\s\S]{4}ftyp(avif|avis)/.test(head)) throw new BadInput('AVIF photos are not supported. Save it as JPEG first.');
+  if (/^[\s\S]{4}ftyp(qt  |isom|mp4|M4V)/.test(head)) throw new BadInput('That is a video. Choose photos only.');
+  if (head.startsWith('\x89PNG') || head.startsWith('GIF8') || head.startsWith('RIFF')) throw new BadInput('Photos are sent as JPEG. Add them from the Photos screen in Settings, which converts them.');
+  if (!(buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)) throw new BadInput('That file isn\'t a photo this app can use.');
+  for (let i = 2; i + 9 < buf.length;) {
+    if (buf[i] !== 0xff) break;
+    const marker = buf[i + 1];
+    if (marker === 0xff) { i++; continue; }
+    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) { i += 2; continue; }
+    const len = buf.readUInt16BE(i + 2);
+    if (len < 2) break;
+    // Start-of-frame markers carry the size: C0 to CF, except C4 (tables), C8 and CC.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      const height = buf.readUInt16BE(i + 5), width = buf.readUInt16BE(i + 7);
+      if (!width || !height) break;
+      return { width, height };
+    }
+    if (marker === 0xda) break;
+    i += 2 + len;
+  }
+  throw new BadInput('That photo is damaged or incomplete. Try adding it again.');
+}
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const CSP = "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const NO_STORAGE = 'Storage is not available. Attach a Railway volume at /data.';
 
 export { createStore, openStore, writeJsonAtomic } from './store.js';
 
-export function createApp({ dataDir, store = null, passcode = '', production = false, clock = () => new Date(), volatile = false, storageError = '' } = {}) {
+export function createApp({ dataDir, store = null, passcode = '', production = false, clock = () => new Date(), volatile = false, storageError = '', photoTotalBytes = PHOTO_TOTAL_BYTES } = {}) {
   const storage = store || (dataDir ? createStore(dataDir, { now: () => +clock() }) : null);
   const dir = storage ? storage.info().path : null;
   const photoDir = dir ? path.join(dir, 'photos') : null;
-  if (photoDir) fs.mkdirSync(photoDir, { recursive: true });
+  if (photoDir) {
+    fs.mkdirSync(photoDir, { recursive: true });
+    for (const name of fs.readdirSync(photoDir)) if (name.endsWith('.tmp')) fs.rmSync(path.join(photoDir, name), { force: true });
+  }
+  const photoBytes = () => (state.photos || []).reduce((sum, id) => { try { return sum + fs.statSync(path.join(photoDir, id + '.jpg')).size; } catch { return sum; } }, 0);
+  // Write the photo beside its final name, flush it, then swap it in, so a crash never leaves half a photo.
+  const writePhoto = (file, buf) => {
+    const tmp = file + '.tmp', fd = fs.openSync(tmp, 'w');
+    try { fs.writeFileSync(fd, buf); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(tmp, file);
+  };
   let state = storage ? storage.getState() : emptyState();
 
   const listeners = new Set();
@@ -32,7 +73,11 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
     return result;
   };
   const today = () => dayNumber(clock(), state.settings.tz);
-  const rollover = () => { const t = today(); if (storage && state.ready && state.day.date !== t) commit((s) => startDay(s, t)); return t; };
+  const rollover = () => {
+    const t = today();
+    if (storage && state.ready && (state.day.date !== t || needsPhoto(state, t))) commit((s) => { startDay(s, t); pickPhoto(s, t); });
+    return t;
+  };
   const view = () => {
     const t = rollover(), { undo, ...rest } = state;
     // Older saved homes may lack postpone counts or the priority switch. Fill those in for the screens.
@@ -109,19 +154,27 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
         return req.on('close', () => listeners.delete(res));
       }
       if (p === '/api/photos' && m === 'POST') {
-        if (state.photos.length >= MAX_PHOTOS) throw new BadInput(`You can keep up to ${MAX_PHOTOS} photos.`);
-        const buf = await read(req, 10 * MB);
-        if (!(buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff)) throw new BadInput('That file isn\'t a photo this app can use.');
-        const id = crypto.randomUUID();
-        fs.writeFileSync(path.join(photoDir, id + '.jpg'), buf);
-        commit((s) => { s.photos.push(id); });
-        return send(res, 200, view());
+        if ((state.photos || []).length >= MAX_PHOTOS) throw new BadInput(`You can keep up to ${MAX_PHOTOS} photos. Remove some to add more.`);
+        const declared = +req.headers['content-length'] || 0;
+        if (declared > PHOTO_MAX_BYTES) { req.resume(); throw Object.assign(new BadInput('That photo is too big to upload. Add it from the Photos screen in Settings, which shrinks it first.'), { code: 413 }); }
+        let buf;
+        try { buf = await read(req, PHOTO_MAX_BYTES); } catch (e) { if (e.code === 413) e.message = 'That photo is too big to upload. Add it from the Photos screen in Settings, which shrinks it first.'; throw e; }
+        const size = checkPhoto(buf);
+        if (photoBytes() + buf.length > photoTotalBytes) throw new BadInput('Photo storage is full. Remove some photos to add more.');
+        const id = crypto.randomUUID(), file = path.join(photoDir, id + '.jpg');
+        try { writePhoto(file, buf); } catch (e) {
+          fs.rmSync(file + '.tmp', { force: true });
+          if (e.code === 'ENOSPC') throw new BadInput('The storage volume is full. Remove some photos, or make the volume bigger in Railway.');
+          throw e;
+        }
+        try { commit((s) => addPhoto(s, id, today())); } catch (e) { fs.rmSync(file, { force: true }); throw e; }
+        return send(res, 200, { ...view(), result: { id, ...size, bytes: buf.length } });
       }
       const photo = /^\/(?:api\/)?photos\/([0-9a-f-]{36})$/.exec(p);
-      if (photo && state.photos.includes(photo[1])) {
+      if (photo && (state.photos || []).includes(photo[1])) {
         const f = path.join(photoDir, photo[1] + '.jpg');
-        if (m === 'DELETE') { commit((s) => { s.photos = s.photos.filter((x) => x !== photo[1]); }); fs.rmSync(f, { force: true }); return send(res, 200, view()); }
-        if (m === 'GET' && fs.existsSync(f)) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' }); return fs.createReadStream(f).pipe(res); }
+        if (m === 'DELETE') { commit((s) => removePhoto(s, photo[1], today())); fs.rmSync(f, { force: true }); return send(res, 200, view()); }
+        if (m === 'GET' && fs.existsSync(f)) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': fs.statSync(f).size, 'Cache-Control': 'private, max-age=31536000, immutable' }); return fs.createReadStream(f).pipe(res); }
       }
       return send(res, 404, { error: 'Not found.' });
     }

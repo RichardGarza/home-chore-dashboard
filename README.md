@@ -6,16 +6,17 @@ A touch-first wall dashboard that shows today's chores as big cards. Tap a card,
 
 ## Where things stand
 
-**December 20, 2026: Sprint 3 local tasks and settings are in the main project, and the Railway JSON storage safeguards are merged. Add task, task editing, rooms, trash day and the daily limit are in local code. Settings save automatically. Saves are flushed atomic writes of `home.json`, with 30 daily snapshots and recovery. On Railway with no volume, the API returns 503 instead of saving ephemerally. Local `data/` still works without a volume. The look was redone in the house colors. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Real-device checks are still open. Nothing new was pushed.**
+**December 20, 2026: Sprint 3 local tasks and settings are in the main project, and the Railway JSON storage safeguards are merged. Add task, task editing, rooms, trash day and the daily limit are in local code. Settings save automatically. Saves are flushed atomic writes of `home.json`, with 30 daily snapshots and recovery. On Railway with no volume, the API returns 503 instead of saving ephemerally. Local `data/` still works without a volume. The look was redone in the house colors, and photo uploads with a daily photo frame are in local code. People stays a later-sprint placeholder. The 16-tile layout was not adopted. Real-device checks are still open. Nothing new was pushed.**
 
 | Piece | State |
 | --- | --- |
 | Planner: daily limit, postponing, trash day, 7-day plan, undo | Done, tested. The weekly planner spreads chores across the week, keeps the nearest due date, and preserves trash weekday and explicit postpones |
 | Starter chores for each room type | Done |
 | Server: saved data, PIN, live updates, photo storage | Done, tested. JSON saves are flushed and swapped in, 30 daily snapshots are kept, a damaged `home.json` is recovered from the newest good snapshot, and Railway with no volume returns 503 |
-| Dashboard, PIN screen and live updates | Text-forward cards colored by room on a drawn scene that finished cards reveal, version-checked undo, live updates, and shape-sensitive Done / Do tomorrow choices. Add task is a real sheet with a name, optional room, nine schedules, and voice when the browser supports it |
+| Dashboard, PIN screen and live updates | Text-forward cards colored by room on a drawn scene (or today's photo) that finished cards reveal, version-checked undo, live updates, and shape-sensitive Done / Do tomorrow choices. Add task is a real sheet with a name, optional room, nine schedules, and voice when the browser supports it |
 | Setup | Local wizard: room questions, live preview, trash day and daily limit. A new home can be created on this computer |
-| Settings | 7-day plan with a 1–12 daily limit, tasks by room with rename/reschedule/remove, rooms add/edit/remove, trash day, and postpone priority. Settings save automatically. Photos and People stay later-sprint placeholders. Sharing and time estimates stay off |
+| Settings | 7-day plan with a 1–12 daily limit, tasks by room with rename/reschedule/remove, rooms add/edit/remove, photos, trash day, and postpone priority. Settings save automatically. People stays a later-sprint placeholder. Sharing and time estimates stay off |
+| Photo frame | Add photos in Settings from an iPhone or iPad. Each is shrunk on the device to 2560 px on its long side (about 0.3 to 1.5 MB), saved on this app's volume, and shown one a day with no repeats until all have had a turn. When the last card goes, the photo fills the screen and the header fades after 8 seconds. Folder picking was not built, because the iPad can't open folders |
 | Chore pictures | Drawn in `design/pictures/` and copied to `public/pictures/`. The current cards are text-forward and do not show them |
 | GitHub repository | Local repository only. No remote is configured. The intended GitHub repo is private `home-chore-dashboard` |
 | Railway | Not set up. `railway.json` is ready but hasn't been tried |
@@ -27,7 +28,7 @@ Needs Node 20 or newer. There is nothing to install.
 
 ```bash
 npm run dev     # http://localhost:3000, restarts when you save a file
-npm test        # 44 tests
+npm test        # 49 tests
 ```
 
 With no PIN set, only this computer can open the app. To try it on a phone at home, run `APP_PIN=<your PIN> npm run dev` and open the computer's address on port 3000.
@@ -41,6 +42,7 @@ With no PIN set, only this computer can open the app. To try it on a phone at ho
 | `shared/planner.js` | Chooses each day's chores, and makes every change to the data |
 | `shared/templates.js` | Starter chores for each room. Edit this to change the defaults |
 | `public/` | Dashboard, PIN screen, local setup wizard, Add task, settings and styles. Cards show the chore name and room, not the drawings |
+| `public/photos.js` | Shrinks photos on the device, uploads them, the Photos list in Settings, and the photo behind the cards |
 | `design/pictures/` | Chore pictures, named to match each chore's `pic` value |
 | `test/app.test.js` | Tests for the planner and server |
 | `railway.json` | Railway start command and health check |
@@ -56,7 +58,7 @@ The server also serves `shared/`, so the setup screen can import `/shared/templa
 | `GET /api/state` | Everything a screen needs |
 | `POST /api/action` `{type, ...}` | Makes one change and returns the new state, plus `result` |
 | `GET /api/events` | Live updates. Reload the state when a new number arrives |
-| `POST /api/photos` | Adds one photo. Send JPEG only, up to 10 MB |
+| `POST /api/photos` | Adds one photo. Send JPEG only, up to 10 MB. The screens shrink photos first. `result` has the photo's `id`, `width`, `height` and `bytes`. HEIC, PNG, video and damaged files are refused with a message that says why. Up to 200 photos and 300 MB in all |
 | `GET /photos/<id>`, `DELETE /api/photos/<id>` | Shows or removes a photo |
 | `GET /health` | For Railway |
 
@@ -69,7 +71,8 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 - `tasks` holds every chore: `{id, name, every, pic, min, room, who, fix, pushed}`. Room 0 is the whole home. `fix` is a weekday for trash. `who` is a position in `settings.people`. When it's empty and sharing is on, show person `id % people.length`, which splits chores evenly. `pushed` is how many times the chore was postponed; it survives the next day and resets on Done or undo.
 - `plan` is seven lists of task ids, starting today.
 - `load` is chores per week. Compare it with `settings.max * 7` to say whether the limit is high enough.
-- `canUndo`, `photos`, `rooms` and `settings` do what they say. `settings.priority` defaults on and controls postpone priority colors.
+- `photos` lists photo ids in the order added. `photo` is today's, `{date, id}`, or null. `photoSeen` lists the photos already shown this round.
+- `canUndo`, `rooms` and `settings` do what they say. `settings.priority` defaults on and controls postpone priority colors.
 - `volatile` stays false. On Railway with no volume attached, the API returns 503 instead of saving.
 
 **Actions**
@@ -91,7 +94,7 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 
 - **Look:** the house colors: teal ink `#10312f`, aqua `#86d9dc`, sun yellow `#ffd21f` and white on a cool rinse `#e6f2f1`. Cards are solid panels colored by room (ink, white, aqua or harbor teal), with the room small at the top and the chore large at the bottom. Yellow means later or look here. Use green only for a finished card.
 - **Type:** Gabarito for chores and headings, Figtree for everything else, from Google Fonts. Without a connection the system font stands in. Chore names scale with the card, so one card reads across a room and twelve still fit.
-- **Behind the cards:** a drawn sky, sun and hills. Finished cards reveal it, and "No more chores today. You're free." rises in when the last card goes. When postpone priority colors are on, 1, 2 and 3+ postpones lean orange; 3+ may blink unless reduced motion is on.
+- **Behind the cards:** a drawn sky, sun and hills, or today's photo. Finished cards reveal it. With no photos, "No more chores today. You're free." rises in when the last card goes. With photos, the frame opens out to fill the screen. When postpone priority colors are on, 1, 2 and 3+ postpones lean orange; 3+ may blink unless reduced motion is on.
 - **Card layout:** 1 fills the screen, 2 split it, 3 sit side by side, 4 make a 2 by 2 grid, 5 or more add a column. On a phone they stack. Cards fill the screen for 1 to 12 chores. The 16-tile layout was not adopted.
 - **The two choices open on the card itself,** as two halves: Done and Do tomorrow. Square or wider cards split left and right. Clearly taller cards split top and bottom. A second tap in the same spot is ignored for a quarter second, so a double tap can't finish a chore by accident. A deliberate tap on Done or Do tomorrow still counts.
 - **Timing:** choices appear within 0.1 seconds. After Done, green shows for about 0.25 seconds and the fade takes about 0.45. Change the screen first and save in the background. If the save fails, bring the card back and say so.
@@ -101,7 +104,7 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 
 1. **GitHub,** from this folder: `gh repo create home-chore-dashboard --private --source=. --push`
 2. **Railway:** New Project, then GitHub repo, then pick `home-chore-dashboard`.
-3. **Volume:** attach one to the service with the mount path `/data`. The app finds it by itself. Without a volume, the API returns 503 and nothing is saved to ephemeral storage.
+3. **Volume:** attach a new volume to this chore service, with the mount path `/data`. Don't reuse the Baby Tracker volume: each Railway volume belongs to one service, and this app keeps `home.json`, its snapshots and the photos together on its own. The app finds it by itself. Without a volume, the API returns 503 and nothing is saved to ephemeral storage. Photos use about 0.5 to 1 MB each, so 20 photos is roughly 15 MB.
 4. **PIN:** add a variable named `APP_PIN`. Use 6 digits or more. The app stays closed online until this is set.
 5. **Address:** under the service's networking settings, generate a domain.
 
@@ -121,6 +124,10 @@ After that, every push to the main branch deploys.
 - Cards now use a warm off-white background and solid-color panels, closer to the Baby Tracker look, while keeping the chore layout and Done / Do tomorrow split.
 - Missing trash day skips to the next week.
 - Data is JSON on the volume: `home.json` plus 30 daily snapshots. Each save is written to a temporary copy, flushed, then swapped in. If `home.json` is damaged, it is kept and the newest good snapshot is restored. On Railway with no volume, the API returns 503 rather than saving where a deploy would wipe it. Locally, `data/` is used and no volume is needed. One server only: don't run two copies on the same volume.
+- Photos live in `photos/` on the same volume, one JPEG per photo, written to a temporary copy, flushed and swapped in. They are not part of the 30 daily snapshots, which only cover `home.json`. Keep the originals on the phone until backup and restore (Sprint 6) exists.
+- Photos are shrunk on the device that adds them: 2560 px on the long side, JPEG at 86% quality. That stays sharp full screen on every current iPad. Re-drawing the photo also drops where it was taken and other camera details.
+- iPhones usually hand Safari a JPEG copy of HEIC photos when you pick from Photos. Safari can also open HEIC itself. Chrome and Edge on a computer can't, and say so.
+- A photo the same shape as the screen fills it. A tall photo on a wide screen, or the other way round, shows whole over a soft, dimmed copy of itself.
 - Changing the PIN signs every device out.
 - Ten wrong PINs from one address means a 15-minute wait.
 - Time estimates in the starter chores are rough guesses, not researched.
@@ -138,3 +145,4 @@ After that, every push to the main branch deploys.
 | December 20, 2026 | Integrated local Sprint 3 into the main project: Add task with voice fallback and nine schedules, task edit/reschedule/remove, rooms, trash day and a 1–12 daily limit. Settings save automatically. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Nothing new was pushed. Real-device checks still open. Tests: 37 |
 | December 20, 2026 | Merged Railway JSON storage safeguards into the main project: flushed atomic saves of `home.json`, 30 daily snapshots, snapshot recovery, and 503 if the volume is missing. Local `data/` still works without a volume. Sprint 3 screens, automatic setting saves and the 12-chore daily cap stayed in place. Nothing new was pushed. Tests: 44 |
 | December 20, 2026 | Redid the look in the house colors with Gabarito and Figtree: room-colored cards on a drawn scene that finished cards reveal, a one-row iPhone header, compact phone cards, and pinned buttons in phone sheets. Checked at 12 sizes with 1 to 12 cards. Behaviour unchanged |
+| December 20, 2026 | Added photos: upload from iPhone or iPad, shrunk on the device, saved on this app's volume, one a day with no repeats, revealed behind finished cards and full screen once chores are done. Clear messages for HEIC, video, damaged and oversized files. Tested with synthetic images only. Real-device checks still open. Tests: 49 |
