@@ -62,7 +62,7 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 
 - `ready` is false until setup is finished.
 - `day.slots` is today's cards, in order: `{id, status}`. Status is `open`, `done` or `later`. Finished cards stay in the list so the remaining cards don't move.
-- `tasks` holds every chore: `{id, name, every, pic, min, room, who, fix}`. Room 0 is the whole home. `fix` is a weekday for trash.
+- `tasks` holds every chore: `{id, name, every, pic, min, room, who, fix}`. Room 0 is the whole home. `fix` is a weekday for trash. `who` is a position in `settings.people`. When it's empty and sharing is on, show person `id % people.length`, which splits chores evenly.
 - `plan` is seven lists of task ids, starting today.
 - `load` is chores per week. Compare it with `settings.max * 7` to say whether the limit is high enough.
 - `canUndo`, `photos`, `rooms` and `settings` do what they say.
