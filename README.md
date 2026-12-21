@@ -6,20 +6,20 @@ A touch-first wall dashboard that shows today's chores as big cards. Tap a card,
 
 ## Where things stand
 
-**December 20, 2026: Sprint 1 dashboard is in local testing. The local Sprint 2 setup wizard is in place. GitHub, Railway, the storage volume and the household PIN are still owner steps.**
+**December 20, 2026: Sprint 3 local tasks and settings are in the main project. Add task, task editing, rooms, trash day and the daily limit are in local code. Settings save automatically. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Real-device checks are still open. Nothing new was pushed.**
 
 | Piece | State |
 | --- | --- |
 | Planner: daily limit, postponing, trash day, 7-day plan, undo | Done, tested. The weekly planner spreads chores across the week, keeps the nearest due date, and preserves trash weekday and explicit postpones |
 | Starter chores for each room type | Done |
 | Server: saved data, PIN, live updates, photo storage | Done, tested |
-| Dashboard, PIN screen and live updates | In local Sprint 1 testing. Text-forward cards, version-checked undo, live updates, and shape-sensitive Done / Do tomorrow choices. Add task is still a placeholder |
+| Dashboard, PIN screen and live updates | Text-forward cards, version-checked undo, live updates, and shape-sensitive Done / Do tomorrow choices. Add task is a real sheet with a name, optional room, nine schedules, and voice when the browser supports it |
 | Setup | Local wizard: room questions, live preview, trash day and daily limit. A new home can be created on this computer |
-| Settings | Sectioned screen: 7-day plan, Tasks, Rooms, Photos, People, Options. Postpone priority colors live in Options and default on. Tasks, Rooms, Photos and People remain later-sprint placeholders |
+| Settings | 7-day plan with a 1–12 daily limit, tasks by room with rename/reschedule/remove, rooms add/edit/remove, trash day, and postpone priority. Settings save automatically. Photos and People stay later-sprint placeholders. Sharing and time estimates stay off |
 | Chore pictures | Drawn in `design/pictures/` and copied to `public/pictures/`. The current cards are text-forward and do not show them |
 | GitHub repository | Local repository only. No remote is configured. The intended GitHub repo is private `home-chore-dashboard` |
 | Railway | Not set up. `railway.json` is ready but hasn't been tried |
-| Real-device and home-screen checks | Still open. Full iPad acceptance is not marked |
+| Real-device and home-screen checks | Still open. Spoken-task and full iPad/iPhone acceptance are not marked |
 
 ## Run it
 
@@ -27,7 +27,7 @@ Needs Node 20 or newer. There is nothing to install.
 
 ```bash
 npm run dev     # http://localhost:3000, restarts when you save a file
-npm test        # 31 tests
+npm test        # 37 tests
 ```
 
 With no PIN set, only this computer can open the app. To try it on a phone at home, run `APP_PIN=<your PIN> npm run dev` and open the computer's address on port 3000.
@@ -39,7 +39,7 @@ With no PIN set, only this computer can open the app. To try it on a phone at ho
 | `server.js` | Web server, sign-in, saving, photos and live updates |
 | `shared/planner.js` | Chooses each day's chores, and makes every change to the data |
 | `shared/templates.js` | Starter chores for each room. Edit this to change the defaults |
-| `public/` | Dashboard, PIN screen, local setup wizard, settings and styles. Cards show the chore name and room, not the drawings |
+| `public/` | Dashboard, PIN screen, local setup wizard, Add task, settings and styles. Cards show the chore name and room, not the drawings |
 | `design/pictures/` | Chore pictures, named to match each chore's `pic` value |
 | `test/app.test.js` | Tests for the planner and server |
 | `railway.json` | Railway start command and health check |
@@ -89,7 +89,7 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 ## Look and feel
 
 - **Look:** warm off-white background, large rounded solid-color cards, bold sans-serif type, a small room label and a prominent chore name. Use green only for a finished card. When postpone priority colors are on, 1, 2 and 3+ postpones lean orange; 3+ may blink unless reduced motion is on.
-- **Card layout:** 1 fills the screen, 2 split it, 3 sit side by side, 4 make a 2 by 2 grid, 5 or more add a column. On a phone they stack.
+- **Card layout:** 1 fills the screen, 2 split it, 3 sit side by side, 4 make a 2 by 2 grid, 5 or more add a column. On a phone they stack. Cards fill the screen for 1 to 12 chores. The 16-tile layout was not adopted.
 - **The two choices open on the card itself,** as two halves: Done and Do tomorrow. Square or wider cards split left and right. Clearly taller cards split top and bottom. A second tap in the same spot is ignored for a quarter second, so a double tap can't finish a chore by accident. A deliberate tap on Done or Do tomorrow still counts.
 - **Timing:** choices appear within 0.1 seconds. After Done, green shows for about 0.25 seconds and the fade takes about 0.45. Change the screen first and save in the background. If the save fails, bring the card back and say so.
 - Nothing red, no overdue counts, no streaks.
@@ -106,11 +106,12 @@ After that, every push to the main branch deploys.
 
 ## Notes and decisions
 
-- The daily limit counts postponed chores and trash, so no day goes over it. The current maximum is 12 chores a day. Whether that cap should be 16 is under review; the default stays 12.
+- The daily limit counts postponed chores and trash, so no day goes over it. The current maximum is 12 chores a day. Whether that cap should be 16 is under review; the default stays 12. The 16-tile layout was not adopted.
 - The weekly planner spreads chores across the week, keeps each chore close to its nearest due date, and preserves trash weekday and explicit postpones.
 - New chores go on a lighter day in the current week. A chore already due stays close to that date, moving only as far as needed to keep the week even.
 - A chore's next date counts from the day it was finished.
 - Postpone counts persist. With priority colors on, 1, 2 and 3+ postpones lean orange, and 3+ may blink unless reduced motion is on. The Options toggle defaults on.
+- Settings save automatically. Changing the daily limit, trash day or postpone-priority toggle saves right away. Task and room edits save on change; a typed name saves when you leave the box. Add task stays an explicit add action. There is no Save button for settings.
 - Changing a room's type or floor swaps only its starter chores. Added and renamed chores stay.
 - Undo goes back one step and clears when a new day starts. The dashboard sends the version of the change it wants to undo, so a later change on another device is not reversed by accident.
 - The wall-screen default was a Windows touchscreen. Local Sprint 1 work now treats a full-screen iPad as the main shared screen, with a stacked iPhone layout. Home-screen install is still a later sprint.
@@ -131,3 +132,4 @@ After that, every push to the main branch deploys.
 | December 20, 2026 | Restyled the cards as text-forward solid panels and closed the iPhone gap after a card is finished |
 | December 20, 2026 | Added the local Sprint 2 setup wizard with room questions, live preview, trash day and daily limit. GitHub, Railway, the volume and the PIN are still owner steps |
 | December 20, 2026 | Settings is a sectioned screen. The weekly planner spreads chores while keeping due dates, trash weekday and postpones. Postpone counts persist, with optional orange priority colors. Tests: 31 |
+| December 20, 2026 | Integrated local Sprint 3 into the main project: Add task with voice fallback and nine schedules, task edit/reschedule/remove, rooms, trash day and a 1–12 daily limit. Settings save automatically. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Nothing new was pushed. Real-device checks still open. Tests: 37 |

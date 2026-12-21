@@ -21,7 +21,7 @@ Home Chore Dashboard is a wall touchscreen that shows only today’s chores, one
 ### Dashboard
 
 - **Header:** a slim bar with the app name on the left. Add task and Settings sit at the top right, clear of the cards.
-- **Cards fill the screen.** One chore takes the whole screen, two split it in half, four make a 2 by 2 grid. More than four shrink to fit.
+- **Cards fill the screen.** One chore takes the whole screen, two split it in half, four make a 2 by 2 grid. More than four shrink to fit. Cards fill the screen for 1 to 12 chores. The 16-tile layout was not adopted.
 - **Each card shows** the chore and its room. Current local cards are text-forward and do not show the drawings. It also shows the person’s name when sharing is on.
 - **Tap a card** and two large buttons appear on it: **Done** and **Do tomorrow**. Square or wider cards split left and right. Clearly taller cards split top and bottom. Tapping elsewhere, or waiting 6 seconds, closes them.
 - **Done:** the card turns green, fades out and reveals the background behind it. The other cards stay where they are.
@@ -59,12 +59,14 @@ Room and person are optional. The app says when the task first comes up.
 
 ### Settings
 
-- **7-day plan:** see the whole week. Changing the daily limit from Settings comes later.
-- **Tasks:** every chore by room. Tap one to rename, reschedule, assign or remove it. This section is still a later-sprint placeholder.
-- **Rooms:** add, edit or remove rooms, or run setup again. This section is still a later-sprint placeholder.
+Every settings change **saves by itself** as soon as you make it. A typed task or room name saves when you leave the box. **Close** just leaves the screen. There is no Save button for settings.
+
+- **7-day plan:** see the whole week and change the daily limit from 1 to 12. The new limit saves right away.
+- **Tasks:** every chore by room. Tap one to rename, reschedule or remove it. Those edits save on change. Assigning a person waits until sharing is turned on.
+- **Rooms:** add, edit or remove rooms. Edits to an existing room save on change. Adding a room stays an explicit Add room action. Running setup again is still later work.
 - **Photos:** pick a folder or upload. This section is still a later-sprint placeholder.
 - **People:** switch sharing on, then name up to 5 people. Chores split evenly until you assign them. This section is still a later-sprint placeholder.
-- **Options:** postpone priority colors live here and default on. Trash day, time estimates and one-tap mode come later.
+- **Options:** postpone priority colors live here and default on. Trash day can be changed here, and the new day saves right away. Time estimates and one-tap mode come later.
 
 ## How the app picks each day
 
@@ -76,7 +78,7 @@ The planner fills each day up to your limit, in this order:
 
 Anything that doesn’t fit waits for the next day and moves up the list. A chore’s next date counts from the day you finished it, not the day it was planned.
 
-The weekly planner spreads chores across the week, keeps each chore close to its nearest due date, and preserves trash weekday and explicit postpones. The current daily maximum is 12. Whether that cap should be 16 is under review; the default stays 12.
+The weekly planner spreads chores across the week, keeps each chore close to its nearest due date, and preserves trash weekday and explicit postpones. The current daily maximum is 12. Whether that cap should be 16 is under review; the default stays 12. The 16-tile layout was not adopted.
 
 The original spreadsheet put all 33 dated chores on Saturdays, up to 13 in one day. This planner fixes that. A five-room home on the starter list needs about 16 chores a week, which fits a limit of 3 or 4 a day.
 
@@ -151,7 +153,7 @@ Each sprint ends with something you can use, tested on a wall-size screen and a 
 
 **Finished when** four chores can be cleared one by one, each in under 3 seconds.
 
-Local Sprint 1 work is in place for iPad and iPhone browser checks: text-forward cards, version-checked undo, PIN screen, live updates, and shape-sensitive Done / Do tomorrow choices. Settings is a sectioned screen. Add task is still a placeholder until Sprint 3. The local Sprint 2 setup wizard can create a new home on this computer. Real-device and home-screen checks are still open. Full iPad acceptance is not marked.
+Local Sprint 1 work is in place for iPad and iPhone browser checks: text-forward cards, version-checked undo, PIN screen, live updates, and shape-sensitive Done / Do tomorrow choices. Settings is a sectioned screen. The local Sprint 2 setup wizard can create a new home on this computer. Real-device and home-screen checks are still open. Full iPad acceptance is not marked.
 
 ### Sprint 2: Setup and first launch
 
@@ -165,13 +167,13 @@ The local setup wizard is in place: room questions, live preview, trash day and 
 
 ### Sprint 3: Tasks and settings
 
-- [ ] Add task with voice and the nine schedules
-- [ ] Edit, reschedule and remove any task
-- [ ] 7-day plan, rooms, trash day and daily limit
+- [x] Add task with voice and the nine schedules
+- [x] Edit, reschedule and remove any task
+- [x] 7-day plan, rooms, trash day and daily limit
 
 **Finished when** a spoken task can be added in two taps after the name.
 
-The Settings screen already shows the 7-day plan. Add task, task editing, rooms, trash day and daily-limit changes remain later work. Sprint 3 is not done.
+Local Sprint 3 screens are in the main project: Add task with keyboard fallback and a speech button when the browser supports it, task rename/reschedule/remove, rooms, trash day, and a daily limit of 1 to 12. After the name, adding takes a schedule tap and an Add task tap. Settings save automatically. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Spoken-task and real-device acceptance are still open. Nothing new was pushed.
 
 ### Sprint 4: Photo frame
 
@@ -226,4 +228,4 @@ Each has a default, so none of them holds up Sprint 1.
 6. **One photo all day, or a slideshow once chores are done?** Default: one photo a day.
 7. **Should setup ask about pets?** Default: not in the first version.
 8. **With several people, should each phone show only its owner’s chores?** Default: every device shows everyone’s.
-9. **Should the daily maximum stay 12, or rise to 16?** Under review only. Default: keep 12 until the owner decides.
+9. **Should the daily maximum stay 12, or rise to 16?** Under review only. Default: keep 12 until the owner decides. The 16-tile layout was not adopted.

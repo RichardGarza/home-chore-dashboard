@@ -87,7 +87,47 @@ test('changing a room swaps its starter chores and keeps custom ones', () => {
 });
 test('bad input is refused', () => {
   const s = home();
-  for (const a of [{ type: 'nope' }, { type: 'constructor' }, { type: 'addTask', name: ' ', every: 7 }, { type: 'addTask', name: 'x', every: 5 }, { type: 'settings', max: 99 }, { type: 'settings', people: Array(6).fill('x') }]) assert.throws(() => apply(s, a, T));
+  for (const a of [{ type: 'nope' }, { type: 'constructor' }, { type: 'addTask', name: ' ', every: 7 }, { type: 'addTask', name: 'x', every: 5 }, { type: 'settings', max: 99 }, { type: 'settings', max: 13 }, { type: 'settings', people: Array(6).fill('x') }]) assert.throws(() => apply(s, a, T));
+});
+test('a chore can be renamed, rescheduled and removed', () => {
+  const s = home();
+  const added = apply(s, { type: 'addTask', name: 'Water the plants', every: 7, room: 0 }, T);
+  const task = s.tasks.find((t) => t.name === 'Water the plants');
+  assert.equal(typeof added.firstUp, 'number');
+  apply(s, { type: 'editTask', id: task.id, name: 'Water the ferns', room: s.rooms[0].id, who: null, min: task.min, every: 14 }, T);
+  const edited = s.tasks.find((t) => t.id === task.id);
+  assert.equal(edited.name, 'Water the ferns'); assert.equal(edited.every, 14); assert.equal(edited.room, s.rooms[0].id);
+  apply(s, { type: 'removeTask', id: task.id }, T);
+  assert.ok(!s.tasks.some((t) => t.id === task.id));
+  assert.ok(!s.day.slots.some((slot) => slot.id === task.id));
+});
+test('renaming trash keeps its weekday unless a new schedule is sent', () => {
+  const s = home();
+  const trash = s.tasks.find((t) => t.fix != null);
+  apply(s, { type: 'editTask', id: trash.id, name: 'Take out recycling', room: 0, who: null, min: trash.min }, T);
+  const kept = s.tasks.find((t) => t.id === trash.id);
+  assert.equal(kept.name, 'Take out recycling'); assert.equal(kept.fix, 2);
+  apply(s, { type: 'settings', trash: 5 }, T);
+  assert.equal(s.settings.trash, 5); assert.equal(s.tasks.find((t) => t.id === trash.id).fix, 5);
+});
+test('rooms can be added, edited and removed from settings actions', () => {
+  const s = home();
+  apply(s, { type: 'saveRoom', room: { name: 'Office', type: 'common', floor: 'hard' } }, T);
+  const office = s.rooms.find((room) => room.name === 'Office');
+  assert.ok(office); assert.ok(s.tasks.some((task) => task.room === office.id));
+  apply(s, { type: 'saveRoom', room: { ...office, name: 'Study' } }, T);
+  assert.equal(s.rooms.find((room) => room.id === office.id).name, 'Study');
+  apply(s, { type: 'removeRoom', id: office.id }, T);
+  assert.ok(!s.rooms.some((room) => room.id === office.id));
+  assert.ok(!s.tasks.some((task) => task.room === office.id));
+});
+test('the daily limit can be set anywhere from 1 to 12', () => {
+  const s = home();
+  apply(s, { type: 'settings', max: 12 }, T);
+  assert.equal(s.settings.max, 12);
+  apply(s, { type: 'settings', max: 1 }, T);
+  assert.equal(s.settings.max, 1);
+  assert.ok(plan(s, T).every((day) => day.length <= 1));
 });
 
 const finishOpen = (s, d) => { startDay(s, d); for (const x of s.day.slots.slice()) if (x.status === 'open') apply(s, { type: 'done', id: x.id }, d); };
@@ -309,6 +349,11 @@ test('the dashboard page and pictures are served', async () => {
   assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)/);
   assert.equal((await fetch(url + '/app.js')).status, 200);
   assert.equal((await fetch(url + '/app.css')).status, 200);
+  assert.equal((await fetch(url + '/tasks.js')).status, 200);
+  const tasksJs = await (await fetch(url + '/tasks.js')).text();
+  assert.match(tasksJs, /Changes save as soon as you make them/);
+  assert.doesNotMatch(tasksJs, />Save</);
+  assert.match(tasksJs, /Add task/);
   const pic = await fetch(url + '/pictures/vacuum.svg');
   assert.equal(pic.status, 200); assert.match(pic.headers.get('content-type'), /svg/);
   const fresh = await (await fetch(url + '/api/state')).json();
@@ -387,5 +432,42 @@ test('a new day and missing storage show up in state', async () => {
   const after = await (await fetch(url + '/api/state')).json();
   assert.equal(after.today, before.today + 1); assert.equal(after.canUndo, false);
   assert.equal((await post(url + '/api/action', { type: 'undo', version: done.version })).status, 400);
+  srv.closeAllConnections(); srv.close();
+});
+test('settings save as soon as they change and survive a restart', async () => {
+  const { srv, dataDir, url } = await boot({});
+  await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' });
+  const limited = await (await post(url + '/api/action', { type: 'settings', max: 6 })).json();
+  assert.equal(limited.settings.max, 6);
+  const trash = await (await post(url + '/api/action', { type: 'settings', trash: 5 })).json();
+  assert.equal(trash.settings.trash, 5);
+  const priority = await (await post(url + '/api/action', { type: 'settings', priority: false })).json();
+  assert.equal(priority.settings.priority, false);
+  await new Promise((r) => { srv.closeAllConnections(); srv.close(r); });
+  const again = createApp({ dataDir }); await new Promise((r) => again.listen(0, '127.0.0.1', r));
+  const kept = await (await fetch(`http://127.0.0.1:${again.address().port}/api/state`)).json();
+  assert.equal(kept.settings.max, 6);
+  assert.equal(kept.settings.trash, 5);
+  assert.equal(kept.settings.priority, false);
+  again.closeAllConnections(); again.close();
+});
+test('the server adds, edits and removes tasks and rooms, and keeps the daily limit at 12', async () => {
+  const { srv, url } = await boot({});
+  await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' });
+  const added = await (await post(url + '/api/action', { type: 'addTask', name: 'Wipe the shelves', every: 30, room: 0 })).json();
+  const task = added.tasks.find((item) => item.name === 'Wipe the shelves');
+  assert.ok(task); assert.equal(typeof added.result.firstUp, 'number');
+  const edited = await (await post(url + '/api/action', { type: 'editTask', id: task.id, name: 'Wipe the bookcase', room: added.rooms[0].id, who: null, min: task.min, every: 60 })).json();
+  assert.equal(edited.tasks.find((item) => item.id === task.id).name, 'Wipe the bookcase');
+  const roomed = await (await post(url + '/api/action', { type: 'saveRoom', room: { name: 'Office', type: 'common', floor: 'hard' } })).json();
+  const office = roomed.rooms.find((room) => room.name === 'Office');
+  assert.ok(office);
+  const limited = await (await post(url + '/api/action', { type: 'settings', max: 12 })).json();
+  assert.equal(limited.settings.max, 12);
+  assert.equal((await post(url + '/api/action', { type: 'settings', max: 13 })).status, 400);
+  const gone = await (await post(url + '/api/action', { type: 'removeTask', id: task.id })).json();
+  assert.ok(!gone.tasks.some((item) => item.id === task.id));
+  const removed = await (await post(url + '/api/action', { type: 'removeRoom', id: office.id })).json();
+  assert.ok(!removed.rooms.some((room) => room.id === office.id));
   srv.closeAllConnections(); srv.close();
 });

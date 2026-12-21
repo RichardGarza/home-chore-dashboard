@@ -1,4 +1,8 @@
 import { bindSetup, showSetup } from './setup.js';
+import {
+  addSheetHtml, bindTasks, planSectionHtml, resetAdd, resetEdit, restoreEditorFocus,
+  flushEditor, rememberEditorFocus, roomsSectionHtml, settingsEditing, stopVoice, tasksSectionHtml, trashSectionHtml
+} from './tasks.js';
 
 const app = document.getElementById('app');
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -375,13 +379,7 @@ function renderDash() {
         ${slots.map((slot) => cardHtml(state, slot)).join('')}
       </div>
     </div>
-    ${ui.sheet === 'add' ? `<div class="sheet" data-act="sheet-close">
-      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="add-title">
-        <h2 id="add-title">Add task</h2>
-        <p>Adding a task comes in a later sprint. Today’s cards already follow the saved chore list.</p>
-        <button class="solid" type="button" data-act="sheet-close">Close</button>
-      </div>
-    </div>` : ''}
+    ${ui.sheet === 'add' ? addSheetHtml(state, esc) : ''}
     ${toastHtml()}
   </section>`;
   applyChoiceSplits();
@@ -396,7 +394,6 @@ function planDayLabel(state, index) {
 function renderSettings() {
   const state = ui.state;
   const on = priorityOn(state);
-  const days = state.plan || [];
   app.innerHTML = `<section class="screen settings">
     <header class="top">
       <div class="brand">Settings</div>
@@ -405,24 +402,10 @@ function renderSettings() {
       </div>
     </header>
     <div class="settings-list">
-      <section class="settings-block" aria-labelledby="plan-heading">
-        <h2 id="plan-heading">7-day plan</h2>
-        <p>Today and the next six days, up to ${esc(state.settings.max)} chores a day. Changing the daily limit comes later.</p>
-        <ol class="plan-days">
-          ${days.map((ids, index) => `<li>
-            <strong>${esc(planDayLabel(state, index))}</strong>
-            <span>${ids.length ? ids.map((id) => esc(taskById(state, id)?.name || 'Chore')).join(', ') : 'No chores'}</span>
-          </li>`).join('')}
-        </ol>
-      </section>
-      <section class="settings-block" aria-labelledby="tasks-heading">
-        <h2 id="tasks-heading">Tasks</h2>
-        <p>Renaming, rescheduling and removing chores comes in a later sprint. Today’s cards already follow the saved list.</p>
-      </section>
-      <section class="settings-block" aria-labelledby="rooms-heading">
-        <h2 id="rooms-heading">Rooms</h2>
-        <p>${state.rooms.length ? `${esc(state.rooms.map((room) => room.name).join(', '))}. ` : ''}Rooms were added in setup. Adding and editing rooms from Settings comes in a later sprint.</p>
-      </section>
+      <p class="settings-note">Settings save as soon as you change them. Close just leaves this screen.</p>
+      ${planSectionHtml(state, esc, planDayLabel, taskById)}
+      ${tasksSectionHtml(state, esc)}
+      ${roomsSectionHtml(state, esc)}
       <section class="settings-block" aria-labelledby="photos-heading">
         <h2 id="photos-heading">Photos</h2>
         <p>Choosing a folder or uploading photos comes in a later sprint.</p>
@@ -434,6 +417,7 @@ function renderSettings() {
       <section class="settings-block" aria-labelledby="options-heading">
         <h2 id="options-heading">Options</h2>
         <p>Time estimates and one-tap mode stay off until a later sprint.</p>
+        ${trashSectionHtml(state, esc)}
         <div class="option-row">
           <div>
             <h3 id="priority-label">Postpone priority colors</h3>
@@ -481,6 +465,11 @@ function captureFocus() {
     const value = el.dataset.value != null ? `[data-value="${el.dataset.value}"]` : '';
     return `[data-setup="${el.dataset.setup}"]${value}`;
   }
+  if (el.dataset?.s3) {
+    const id = el.dataset.id != null ? `[data-id="${el.dataset.id}"]` : '';
+    const value = el.dataset.value != null ? `[data-value="${el.dataset.value}"]` : '';
+    return `[data-s3="${el.dataset.s3}"]${id}${value}`;
+  }
   return '';
 }
 
@@ -493,6 +482,7 @@ function restoreFocus(selector) {
 }
 
 function render() {
+  rememberEditorFocus();
   const keep = captureFocus();
   const pinTyping = document.activeElement?.id === 'pin-input';
   if (ui.loading) {
@@ -512,11 +502,24 @@ function render() {
   }
   if (ui.sheet === 'settings') {
     renderSettings();
-    restoreFocus(ui.settingsFocus ? `#${ui.settingsFocus}` : keep);
+    if (restoreEditorFocus()) {
+      ui.settingsFocus = '';
+      return;
+    }
+    restoreFocus(ui.settingsFocus ? `#${CSS.escape(ui.settingsFocus)}` : keep);
     ui.settingsFocus = '';
     return;
   }
   renderDash();
+  if (ui.sheet === 'add') {
+    if (restoreEditorFocus()) return;
+    const added = document.getElementById('add-close');
+    if (added) { added.focus(); return; }
+    if (!keep) {
+      const name = document.getElementById('add-task-name');
+      if (name) { name.focus(); return; }
+    }
+  }
   if (ui.selected) {
     const done = app.querySelector(`.choice.done[data-id="${ui.selected}"]`);
     if (done && (!keep || keep.includes('data-act="pick"'))) {
@@ -546,10 +549,13 @@ function accidentalChoiceTap(event) {
 app.addEventListener('click', (event) => {
   const target = event.target.closest('[data-act], [data-digit], .card.open');
   if (event.target.closest('.sheet') && event.target.classList.contains('sheet')) {
+    stopVoice();
     ui.sheet = null;
     render();
     return;
   }
+  if (event.target.closest('[data-s3]')) return;
+  if (ui.sheet === 'add' && event.target.closest('.panel') && !event.target.closest('[data-act="sheet-close"]')) return;
   if (!target) {
     if (ui.selected) { closeChoices(); render(); }
     return;
@@ -564,10 +570,21 @@ app.addEventListener('click', (event) => {
     ui.sheet = target.dataset.sheet;
     ui.settingsFocus = 'settings-close';
     closeChoices();
+    if (ui.sheet === 'add') resetAdd();
+    if (ui.sheet === 'settings') resetEdit();
     render();
     return;
   }
-  if (act === 'sheet-close') { ui.sheet = null; render(); return; }
+  if (act === 'sheet-close') {
+    stopVoice();
+    flushEditor().then((saved) => {
+      if (saved === false) { render(); return; }
+      ui.sheet = null;
+      resetEdit();
+      render();
+    });
+    return;
+  }
   if (act === 'priority') { savePriority(!priorityOn(ui.state)); return; }
   if (act === 'undo') { change('undo'); return; }
   if (act === 'done' || act === 'later') {
@@ -603,6 +620,15 @@ app.addEventListener('input', (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    if (settingsEditing()) {
+      flushEditor().then((saved) => {
+        if (saved === false) { render(); return; }
+        resetEdit();
+        render();
+      });
+      return;
+    }
+    stopVoice();
     ui.sheet = null;
     closeChoices();
     render();
@@ -626,6 +652,19 @@ bindSetup(app, {
     render();
   },
   onAuth: signedOut
+});
+
+bindTasks(app, {
+  api,
+  render,
+  getState: () => ui.state,
+  setState(state) { ui.state = state; },
+  onAuth: signedOut,
+  showToast,
+  setFocus(id) { ui.settingsFocus = id; },
+  isBusy: savingNow,
+  setBusy(value) { ui.busy = value; },
+  flushMissedRefresh
 });
 
 render();

@@ -345,11 +345,15 @@ button {
 
 .panel {
   width: min(520px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
   padding: 22px;
   border-radius: 24px;
   background: var(--card);
   box-shadow: var(--shadow);
 }
+
+.panel.add-panel { width: min(640px, 100%); }
 
 .panel h2 {
   font-size: 28px;
@@ -357,6 +361,112 @@ button {
 }
 
 .panel p { margin-bottom: 16px; line-height: 1.4; }
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.field input {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 16px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.voice, .pick, .step, .task-row, .add-room {
+  min-height: 48px;
+  min-width: 48px;
+  border: 0;
+  border-radius: 16px;
+  font-weight: 800;
+}
+
+.voice {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 0 16px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.voice.on {
+  background: var(--ink);
+  color: #fff;
+}
+
+.hint, .form-error, .add-result {
+  margin: 0 0 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.form-error { min-height: 24px; }
+
+.choice-set {
+  border: 0;
+  margin: 0 0 14px;
+}
+
+.choice-set legend {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.freq-grid, .room-picks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pick {
+  padding: 10px 12px;
+  background: var(--bg);
+  color: var(--ink);
+  text-align: center;
+}
+
+.pick.on {
+  background: var(--ink);
+  color: #fff;
+}
+
+.sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.sheet-actions .ghost,
+.sheet-actions .solid {
+  flex: 1;
+  min-height: 48px;
+}
+
+.sheet-actions .solid:disabled,
+.step:disabled,
+.add-room:disabled {
+  opacity: 0.45;
+}
 
 .screen.settings {
   overflow: auto;
@@ -368,6 +478,12 @@ button {
   display: grid;
   gap: 14px;
   padding-bottom: 24px;
+}
+
+.settings-note {
+  margin: 0;
+  font-weight: 700;
+  color: var(--muted);
 }
 
 .settings-block {
@@ -410,6 +526,89 @@ button {
 
 .plan-days strong { font-size: 16px; }
 .plan-days span { font-weight: 700; color: var(--muted); }
+
+.limit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 56px 64px 56px;
+  gap: 8px;
+  align-items: center;
+  flex: none;
+}
+
+.step {
+  height: 56px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 28px;
+}
+
+.step-count {
+  min-height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  background: var(--bg);
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.limit-note {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--bg);
+  font-weight: 800;
+}
+
+.limit-note.warn {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.task-groups { display: grid; gap: 16px; margin-top: 16px; }
+.task-group h3 { margin-bottom: 8px; }
+.task-list { list-style: none; display: grid; gap: 8px; }
+
+.task-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg);
+  color: var(--ink);
+  text-align: left;
+}
+
+.task-row small {
+  flex: none;
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.editor {
+  margin: 16px 0;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+
+.add-room { width: 100%; margin-top: 14px; }
+
+.option-block { margin-top: 16px; }
+.option-block .room-picks { margin-top: 10px; }
 
 .option-row {
   display: flex;
@@ -503,10 +702,18 @@ button {
   font-weight: 700;
 }
 
+@media (min-width: 701px) {
+  .sheet { place-items: center; }
+  .freq-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .room-picks.days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
 @media (max-width: 700px), (max-height: 500px) {
   body { overflow: auto; }
-  .option-row { flex-direction: column; align-items: stretch; }
-  .switch { width: 100%; }
+  .option-row, .limit-row { flex-direction: column; align-items: stretch; }
+  .switch, .stepper { width: 100%; }
+  .sheet { padding: 10px; align-items: end; }
+  .panel, .panel.add-panel { width: 100%; }
   .screen { min-height: 100dvh; height: auto; }
   .brand { flex: 1 1 100%; font-size: 24px; }
   .tools { width: 100%; justify-content: flex-end; gap: 6px; }
