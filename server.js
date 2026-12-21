@@ -91,6 +91,8 @@ export function createApp({ dataDir, passcode = '', production = false, clock = 
       if (p === '/api/state' && m === 'GET') return send(res, 200, view());
       if (p === '/api/action' && m === 'POST') {
         const a = await readJson(req), t = rollover();
+        // Undo is tied to the version this device just saved, so a later change on another device cannot be reversed by accident.
+        if (a.type === 'undo' && a.version !== version) throw new BadInput('Something else changed. Undo is no longer available.');
         const result = commit((s) => { if (a.type === 'setup' && a.tz) apply({ ...s, ready: true }, { type: 'settings', tz: a.tz }, t); return apply(s, a, dayNumber(clock(), s.settings.tz)); });
         return send(res, 200, { ...view(), result });
       }
