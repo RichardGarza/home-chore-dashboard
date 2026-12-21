@@ -1,3 +1,5 @@
+/* First-time setup. Shares the palette and type in app.css. */
+
 .screen.setup {
   overflow: auto;
   gap: 12px;
@@ -12,13 +14,17 @@
   min-height: var(--header);
 }
 
-.setup-progress,
+.setup-progress {
+  flex: none;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--harbor);
+}
+
 .setup-kicker {
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--harbor);
 }
 
 .setup-layout {
@@ -26,67 +32,78 @@
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
-  gap: 16px;
+  gap: 14px;
 }
 
 .setup-main,
 .setup-preview {
   min-width: 0;
-  padding: 22px;
-  border-radius: 28px;
-  background: var(--card);
-  box-shadow: var(--shadow);
+  padding: 28px;
+  border-radius: 30px;
 }
 
 .setup-main {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
+  background: var(--white);
+}
+
+/* The preview is the home taking shape, so it sits on the sky of the dashboard. */
+.setup-preview {
+  background: var(--sky);
 }
 
 .setup-copy h1,
 .setup-preview h2 {
-  margin-top: 6px;
-  font-size: clamp(28px, 4vw, 48px);
-  line-height: 1.05;
+  margin-top: 4px;
+  font-size: clamp(30px, 4vw, 50px);
+  line-height: 1.02;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.025em;
+  overflow-wrap: break-word;
 }
 
-.setup-copy p,
+.setup-copy p:not(.setup-kicker),
 .setup-hint,
 .setup-preview-meta,
 .setup-empty {
   margin-top: 10px;
-  font-size: clamp(16px, 1.8vw, 20px);
-  font-weight: 700;
-  line-height: 1.35;
-  color: var(--muted);
+  max-width: 54ch;
+  font-size: clamp(16px, 1.7vw, 19px);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--ink-soft);
 }
+
+.setup-preview-meta { color: var(--harbor); font-weight: 600; }
 
 .setup-field {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-soft);
 }
 
 .setup-field input {
   width: 100%;
-  min-height: 56px;
-  padding: 0 16px;
+  min-height: 60px;
+  padding: 0 18px;
   border: 2px solid var(--line);
-  border-radius: 16px;
-  background: var(--bg);
+  border-radius: var(--radius-small);
+  background: var(--rinse);
   color: var(--ink);
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: 0;
-  text-transform: none;
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.setup-field input:focus {
+  outline: none;
+  border-color: var(--ink);
+  background: var(--white);
 }
 
 .setup-choices {
@@ -95,17 +112,15 @@
 
 .setup-choices legend {
   margin-bottom: 8px;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-soft);
 }
 
 .setup-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 8px;
 }
 
 .setup-grid.days {
@@ -118,59 +133,66 @@
   min-width: 48px;
   padding: 10px 14px;
   border: 0;
-  border-radius: 16px;
-  background: var(--bg);
+  border-radius: var(--radius-small);
+  background: var(--rinse);
   color: var(--ink);
-  font-weight: 800;
-  box-shadow: none;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .setup-choice.on {
   background: var(--ink);
-  color: #fff;
+  color: var(--white);
 }
 
 .setup-stepper {
   display: grid;
-  grid-template-columns: 72px 1fr 72px;
+  grid-template-columns: 76px 1fr 76px;
   gap: 10px;
   align-items: center;
+  max-width: 460px;
 }
 
 .setup-step {
-  height: 72px;
+  height: 76px;
+  border-radius: 999px;
   font-size: 36px;
+  line-height: 1;
   background: var(--ink);
-  color: #fff;
+  color: var(--white);
 }
 
 .setup-count {
-  min-height: 72px;
+  min-height: 76px;
   display: grid;
   place-items: center;
-  border-radius: 20px;
-  background: var(--bg);
-  font-size: clamp(40px, 6vw, 64px);
+  border-radius: 22px;
+  background: var(--rinse);
+  font-family: var(--display);
+  font-size: clamp(44px, 6vw, 68px);
   font-weight: 800;
+  line-height: 1;
 }
 
 .setup-note {
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: var(--bg);
-  font-weight: 800;
-  line-height: 1.35;
+  padding: 14px 18px;
+  border-radius: var(--radius-small);
+  background: var(--rinse);
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 .setup-note.warn {
-  background: var(--yellow);
+  background: var(--sun);
   color: var(--ink);
 }
 
 .setup-error {
   min-height: 24px;
-  font-weight: 800;
+  font-weight: 700;
 }
+
+.setup-error:empty { min-height: 0; margin-top: -18px; }
 
 .setup-actions {
   display: flex;
@@ -181,12 +203,13 @@
 .setup-actions .ghost,
 .setup-actions .solid {
   flex: 1;
-  min-height: 56px;
+  min-height: 58px;
+  font-size: 18px;
 }
 
 .setup-actions .ghost:disabled,
 .setup-actions .solid:disabled {
-  opacity: 0.45;
+  opacity: 0.35;
 }
 
 .setup-preview {
@@ -198,10 +221,10 @@
 
 .setup-chores {
   list-style: none;
-  margin-top: 16px;
+  margin-top: 18px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .setup-chores li {
@@ -209,19 +232,18 @@
   justify-content: space-between;
   gap: 12px;
   align-items: baseline;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: var(--bg);
-  font-weight: 800;
+  padding: 12px 16px;
+  border-radius: var(--radius-small);
+  background: var(--white);
+  font-weight: 600;
 }
 
 .setup-chores small {
   flex: none;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  color: var(--ink-soft);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
 }
 
 @media (min-width: 900px) {
@@ -237,13 +259,25 @@
 
 @media (max-width: 700px), (max-height: 500px) {
   .setup-main,
-  .setup-preview { padding: 18px 16px; }
+  .setup-preview { padding: 22px 18px; border-radius: 26px; }
+  .setup-main { gap: 16px; }
   .setup-copy h1,
-  .setup-preview h2 { font-size: 28px; }
-  .setup-grid,
-  .setup-grid.days,
-  .setup-grid.two { grid-template-columns: 1fr; }
-  .setup-actions { position: sticky; bottom: 0; padding-top: 8px; background: var(--card); }
+  .setup-preview h2 { font-size: 30px; }
+  .setup-progress { font-size: 15px; }
+  .setup-choice { min-height: 52px; padding: 8px 10px; }
+  .setup-stepper { grid-template-columns: 64px 1fr 64px; }
+  .setup-step { height: 64px; }
+  .setup-count { min-height: 64px; }
+  .setup-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 0 -18px -22px;
+    padding: 12px 18px max(18px, env(safe-area-inset-bottom));
+    border-radius: 0 0 26px 26px;
+    background: var(--white);
+    box-shadow: 0 -1px 0 var(--rinse-deep);
+  }
 }
 
 @media (min-width: 701px) and (max-width: 899px) and (orientation: portrait) {

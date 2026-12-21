@@ -6,14 +6,14 @@ A touch-first wall dashboard that shows today's chores as big cards. Tap a card,
 
 ## Where things stand
 
-**December 20, 2026: Sprint 3 local tasks and settings are in the main project, and the Railway JSON storage safeguards are merged. Add task, task editing, rooms, trash day and the daily limit are in local code. Settings save automatically. Saves are flushed atomic writes of `home.json`, with 30 daily snapshots and recovery. On Railway with no volume, the API returns 503 instead of saving ephemerally. Local `data/` still works without a volume. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Real-device checks are still open. Nothing new was pushed.**
+**December 20, 2026: Sprint 3 local tasks and settings are in the main project, and the Railway JSON storage safeguards are merged. Add task, task editing, rooms, trash day and the daily limit are in local code. Settings save automatically. Saves are flushed atomic writes of `home.json`, with 30 daily snapshots and recovery. On Railway with no volume, the API returns 503 instead of saving ephemerally. Local `data/` still works without a volume. The look was redone in the house colors. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Real-device checks are still open. Nothing new was pushed.**
 
 | Piece | State |
 | --- | --- |
 | Planner: daily limit, postponing, trash day, 7-day plan, undo | Done, tested. The weekly planner spreads chores across the week, keeps the nearest due date, and preserves trash weekday and explicit postpones |
 | Starter chores for each room type | Done |
 | Server: saved data, PIN, live updates, photo storage | Done, tested. JSON saves are flushed and swapped in, 30 daily snapshots are kept, a damaged `home.json` is recovered from the newest good snapshot, and Railway with no volume returns 503 |
-| Dashboard, PIN screen and live updates | Text-forward cards, version-checked undo, live updates, and shape-sensitive Done / Do tomorrow choices. Add task is a real sheet with a name, optional room, nine schedules, and voice when the browser supports it |
+| Dashboard, PIN screen and live updates | Text-forward cards colored by room on a drawn scene that finished cards reveal, version-checked undo, live updates, and shape-sensitive Done / Do tomorrow choices. Add task is a real sheet with a name, optional room, nine schedules, and voice when the browser supports it |
 | Setup | Local wizard: room questions, live preview, trash day and daily limit. A new home can be created on this computer |
 | Settings | 7-day plan with a 1–12 daily limit, tasks by room with rename/reschedule/remove, rooms add/edit/remove, trash day, and postpone priority. Settings save automatically. Photos and People stay later-sprint placeholders. Sharing and time estimates stay off |
 | Chore pictures | Drawn in `design/pictures/` and copied to `public/pictures/`. The current cards are text-forward and do not show them |
@@ -89,7 +89,9 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 
 ## Look and feel
 
-- **Look:** warm off-white background, large rounded solid-color cards, bold sans-serif type, a small room label and a prominent chore name. Use green only for a finished card. When postpone priority colors are on, 1, 2 and 3+ postpones lean orange; 3+ may blink unless reduced motion is on.
+- **Look:** the house colors: teal ink `#10312f`, aqua `#86d9dc`, sun yellow `#ffd21f` and white on a cool rinse `#e6f2f1`. Cards are solid panels colored by room (ink, white, aqua or harbor teal), with the room small at the top and the chore large at the bottom. Yellow means later or look here. Use green only for a finished card.
+- **Type:** Gabarito for chores and headings, Figtree for everything else, from Google Fonts. Without a connection the system font stands in. Chore names scale with the card, so one card reads across a room and twelve still fit.
+- **Behind the cards:** a drawn sky, sun and hills. Finished cards reveal it, and "No more chores today. You're free." rises in when the last card goes. When postpone priority colors are on, 1, 2 and 3+ postpones lean orange; 3+ may blink unless reduced motion is on.
 - **Card layout:** 1 fills the screen, 2 split it, 3 sit side by side, 4 make a 2 by 2 grid, 5 or more add a column. On a phone they stack. Cards fill the screen for 1 to 12 chores. The 16-tile layout was not adopted.
 - **The two choices open on the card itself,** as two halves: Done and Do tomorrow. Square or wider cards split left and right. Clearly taller cards split top and bottom. A second tap in the same spot is ignored for a quarter second, so a double tap can't finish a chore by accident. A deliberate tap on Done or Do tomorrow still counts.
 - **Timing:** choices appear within 0.1 seconds. After Done, green shows for about 0.25 seconds and the fade takes about 0.45. Change the screen first and save in the background. If the save fails, bring the card back and say so.
@@ -135,3 +137,4 @@ After that, every push to the main branch deploys.
 | December 20, 2026 | Settings is a sectioned screen. The weekly planner spreads chores while keeping due dates, trash weekday and postpones. Postpone counts persist, with optional orange priority colors. Tests: 31 |
 | December 20, 2026 | Integrated local Sprint 3 into the main project: Add task with voice fallback and nine schedules, task edit/reschedule/remove, rooms, trash day and a 1–12 daily limit. Settings save automatically. Photos and People stay later-sprint placeholders. The 16-tile layout was not adopted. Nothing new was pushed. Real-device checks still open. Tests: 37 |
 | December 20, 2026 | Merged Railway JSON storage safeguards into the main project: flushed atomic saves of `home.json`, 30 daily snapshots, snapshot recovery, and 503 if the volume is missing. Local `data/` still works without a volume. Sprint 3 screens, automatic setting saves and the 12-chore daily cap stayed in place. Nothing new was pushed. Tests: 44 |
+| December 20, 2026 | Redid the look in the house colors with Gabarito and Figtree: room-colored cards on a drawn scene that finished cards reveal, a one-row iPhone header, compact phone cards, and pinned buttons in phone sheets. Checked at 12 sizes with 1 to 12 cards. Behaviour unchanged |
