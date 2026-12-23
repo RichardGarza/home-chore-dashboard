@@ -38,7 +38,7 @@ Needs Node 20 or newer. There is nothing to install.
 
 ```bash
 npm run dev     # http://localhost:3000, restarts when you save a file
-npm test        # 79 tests
+npm test        # 80 tests
 ```
 
 With no PIN set, only this computer can open the app. To try it on a phone at home, run `APP_PIN=<your PIN> npm run dev` and open the computer's address on port 3000.
@@ -137,7 +137,7 @@ Run one instance with Node 20 or newer. The server listens on the supplied `PORT
 ## Notes and decisions
 
 - Today opens by default. My Week shows the remaining chores in the seven-day plan starting today. The bottom-left Pushed to tomorrow menu lets you finish a postponed chore today or leave it for tomorrow. It fades with the header in frame mode.
-- Every room can have optional laundry and a floor choice. Hard floor, Rug and Carpet retain their old schedules. Hardwood and Hardwood + rug are separate saved choices. No floor chores omits floor starters. Multiple rooms with “Do the laundry” get distinct display titles without changing stored chore names.
+- Every room can have optional laundry and a floor choice. Hard floor, Rug and Carpet retain their old schedules. Hardwood and Hardwood + rug are separate saved choices. No floor chores omits floor starters. Cards, Pushed to tomorrow and My Week name the room in each chore's title, such as “Clean the floor in the kitchen.” Whole-home chores, and names that already mention the room, stay as they are. Stored chore names don't change.
 - New homes omit smoke-alarm tests, gutter cleaning, dryer vent cleaning and range hood degreasing. Saved chores remain. Plan safety maintenance separately.
 - Existing collections over 31 photos stay intact. Users can swap one at a time or remove photos. New additions require fewer than 31. The picker accepts any orientation. Each day the frame picks from unseen photos until the round is complete. Swapping today’s photo updates the frame immediately.
 
@@ -182,3 +182,4 @@ Run one instance with Node 20 or newer. The server listens on the supplied `PORT
 | December 22, 2026 | Sprint 5: sharing switch, up to 5 names, assignment and minutes per chore in Tasks and Add task, name chips on cards, one-tap mode and time estimates. Older homes missing settings load with defaults. Removing a person never leaves a chore with nobody. Checked in headless Chrome at 4 sizes with 1–12 cards: no overflow, all targets 48 px or more, one-tap finish in about 130 ms. Tests: 74 |
 | December 22, 2026 | Sprint 6: PNG Home Screen icons and manifest, a service worker and offline queue (finish chores offline, sent when the connection returns, Undo still works), keep-awake, night dimming with touch-to-brighten, a 2 px drift on wall screens, and backup download and restore. Restoring keeps the current home first. Checked in headless Chrome: offline finish, Undo, reload with no server, then sync. Tests: 78 |
 | December 22, 2026 | Sprints 5 and 6 deployed. PIN lockout now uses the visitor's address passed on by Railway's proxy, so one device can't lock out the house. My Week shows whose chore each one is. Tests: 79 |
+| December 22, 2026 | Chore titles name their room (“Clean the floor in the kitchen”), reading naturally for common room names and keeping names like “Room B” as typed. Checked 1–12 cards at 4 sizes. Tests: 80 |

@@ -1,4 +1,4 @@
-import { choreTitle, choresFor, FLOORS } from '../shared/templates.js';
+import { choreTitle, choresFor, FLOORS, inRoom } from '../shared/templates.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -745,17 +745,27 @@ test('explicit hardwood and mixed floors keep legacy choices and schedules intac
   assert.equal(room.floor, 'hardwood-rug');
 });
 
-test('laundry titles distinguish rooms across the whole home without renaming tasks', () => {
+test('card titles say which room, read naturally, and never rename the saved chore', () => {
   const s = emptyState();
   apply(s, { type: 'setup', rooms: ['Master Bedroom', 'Nursery'].map(name =>
     ({ name, type: 'bedroom', floor: 'hardwood-rug', basket: true })), max: 4, trash: 1 }, T);
   const laundry = s.tasks.filter(t => t.name === 'Do the laundry');
-  assert.deepEqual(laundry.map(t => choreTitle(s, t)), ['Do the master bedroom laundry', 'Do the nursery laundry']);
+  assert.deepEqual(laundry.map(t => choreTitle(s, t)), ['Do the laundry in the master bedroom', 'Do the laundry in the nursery']);
   apply(s, { type: 'saveRoom', room: { ...s.rooms[1], name: 'Room B' } }, T);
-  assert.equal(choreTitle(s, laundry[1]), 'Do the Room B laundry');
+  assert.equal(choreTitle(s, laundry[1]), 'Do the laundry in Room B');
   assert.equal(laundry[1].name, 'Do the laundry');
-  assert.equal(choreTitle(s, { ...laundry[1], name: 'Wash towels' }), 'Wash towels');
+  assert.equal(choreTitle(s, { ...laundry[1], name: 'Wash towels' }), 'Wash towels in Room B');
   assert.equal(choreTitle(s, { ...laundry[1], room: 0 }), 'Do the laundry');
+  assert.equal(choreTitle(s, s.tasks.find(t => t.name === 'Take out the trash')), 'Take out the trash');
+  assert.equal(choreTitle(s, { ...laundry[1], name: 'Tidy room b toys' }), 'Tidy room b toys');
+});
+
+test('room names read naturally in titles', () => {
+  const cases = [['Kitchen', 'in the kitchen'], ['Living room', 'in the living room'], ['Piano room', 'in the piano room'],
+    ['Kids bedroom', 'in the kids bedroom'], ['TV room', 'in the TV room'], ['Primary Bedroom', 'in the primary bedroom'],
+    ['Bedroom 2', 'in Bedroom 2'], ['Room B', 'in Room B'], ["Emma's room", "in Emma's room"], ['Emma', 'in Emma'],
+    ['The den', 'in The den'], ['  Office  ', 'in the office']];
+  for (const [name, phrase] of cases) assert.equal(inRoom(name), phrase, name);
 });
 
 test('new homes omit retired defaults while saved chores and custom frequencies survive', () => {

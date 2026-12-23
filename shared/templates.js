@@ -64,14 +64,33 @@ export const choresFor = (room) => (ROOMS[room.type] ? [
   ...ROOMS[room.type](room)
 ] : []);
 
-// Only decorate the generic title for display. Saved task names remain stable for room edits.
+// Room words, so "Living room" reads "in the living room" while "Room B" or "Emma's room" stay as typed.
+const ROOM_NOUNS = new Set(['room', 'kitchen', 'bathroom', 'bath', 'bedroom', 'office', 'den', 'nursery', 'hall', 'hallway',
+  'garage', 'closet', 'basement', 'attic', 'study', 'loft', 'porch', 'patio', 'pantry', 'entry', 'entryway', 'foyer',
+  'mudroom', 'suite', 'area', 'playroom', 'library', 'gym', 'studio', 'lounge', 'space']);
+const ROOM_WORDS = new Set([...ROOM_NOUNS, 'master', 'primary', 'guest', 'main', 'kids', 'kid', 'family', 'living', 'dining',
+  'great', 'laundry', 'utility', 'front', 'back', 'upstairs', 'downstairs', 'half', 'full', 'powder', 'sun', 'mud', 'play',
+  'rec', 'game', 'common', 'spare', 'second', 'first', 'big', 'little', 'small', 'baby', 'media', 'sitting', 'and']);
+
+export function inRoom(name) {
+  const n = String(name || '').trim().replace(/\s+/g, ' ');
+  if (!n) return '';
+  if (/['’]s\b/i.test(n) || /^(the|my|our)\s/i.test(n)) return `in ${n}`;
+  const words = n.split(' ');
+  const generic = ROOM_NOUNS.has(words.at(-1).toLowerCase())
+    && words.every((w, i) => i === 0 || ROOM_WORDS.has(w.toLowerCase()) || w === w.toLowerCase());
+  if (!generic) return `in ${n}`;
+  return 'in the ' + words.map((w, i) => ((i === 0 || ROOM_WORDS.has(w.toLowerCase())) && /^[A-Z][a-z]*$/.test(w) ? w.toLowerCase() : w)).join(' ');
+}
+
+// Cards say where: "Clean the floor in the kitchen". Whole-home chores, and names that already
+// mention the room, stay as they are. Only the display changes; saved names stay stable for room edits.
 export function choreTitle(state, task) {
-  if (task.name !== 'Do the laundry' || !task.room ||
-      !state.tasks.some(other => other.name === task.name && other.room && other.room !== task.room)) return task.name;
+  if (!task.room) return task.name;
   const room = state.rooms.find(item => item.id === task.room);
-  if (!room) return task.name;
-  const name = room.name.replace(/^(?:(?:master|primary|guest) bedroom|bedroom(?: \d+)?|nursery)$/i, s => s.toLowerCase());
-  return `Do the ${name} laundry`;
+  if (!room || !room.name.trim()) return task.name;
+  if (task.name.toLowerCase().includes(room.name.trim().toLowerCase())) return task.name;
+  return `${task.name} ${inRoom(room.name)}`;
 }
 
 export const HOUSEHOLD = [
