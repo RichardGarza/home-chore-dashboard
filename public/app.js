@@ -418,10 +418,7 @@ function cardHtml(state, slot) {
   const hidden = slot.status !== 'open';
   return `<article class="card ${slot.status}${gone ? ' gone' : ''}${fading ? ' fading' : ''}${level ? ` priority-${level}` : ''}" data-id="${task.id}" data-tone="${tone}" data-priority="${level}" ${fading ? fadeStyle(fade) : ''}${hidden ? ' aria-hidden="true"' : ''}>
     <div class="meta">
-      <div class="label-row">
-        <div class="label">${esc(roomName(state, task.room))}</div>
-        ${who ? `<span class="who">${esc(who)}</span>` : ''}
-      </div>
+      ${who ? `<div class="label-row"><span class="who">${esc(who)}</span></div>` : ''}
       <h2>${esc(title)}</h2>
       ${minutes ? `<p>${esc(minutes)}</p>` : ''}
       ${note ? `<p class="push-note">${esc(note)}</p>` : ''}
@@ -507,11 +504,11 @@ function postponedHtml(state, open) {
       const task = taskById(state, id);
       if (!task) return '';
       const fade = ui.fades.get(id);
-      const title = esc(choreTitle(state, task)), room = esc(roomName(state, task.room));
+      const title = esc(choreTitle(state, task));
       return fade?.small ? `<li class="fading" ${fadeStyle(fade)}>Good job!</li>` :
-        `<li><span><small>${room}</small>${title}</span>
+        `<li><span>${title}</span>
           <button type="button" class="solid" data-act="finish-later" data-id="${id}"
-            aria-label="Done, ${title}, ${room}" ${fade || ui.saving.has(id) ? 'disabled' : ''}>Done</button></li>`;
+            aria-label="Done, ${title}" ${fade || ui.saving.has(id) ? 'disabled' : ''}>Done</button></li>`;
     }).join('')}</ul>
   </details>`;
 }

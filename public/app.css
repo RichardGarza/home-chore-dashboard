@@ -448,17 +448,7 @@ h1, h2, h3 {
   padding: clamp(16px, min(6cqw, 8cqh), 40px);
 }
 
-.label {
-  font-size: clamp(14px, min(4.4cqw, 6cqh), 24px);
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--card-soft);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* The room, and whose chore it is when sharing is on. */
+/* Whose chore it is, when sharing is on. The title already names the room. */
 .label-row {
   display: flex;
   align-items: center;
@@ -466,8 +456,6 @@ h1, h2, h3 {
   gap: 10px;
   min-width: 0;
 }
-
-.label-row .label { min-width: 0; }
 
 .who {
   flex: none;
@@ -1257,7 +1245,7 @@ h1, h2, h3 {
     padding: 14px 18px;
   }
 
-  .label, .who { font-size: 14px; }
+  .who { font-size: 14px; }
 
   .meta h2 {
     margin-top: 2px;
@@ -1275,9 +1263,9 @@ h1, h2, h3 {
   .board[data-n="2"] .meta h2,
   .board[data-n="3"] .meta h2 { font-size: 34px; }
   .board[data-n="4"] .meta h2 { font-size: 28px; }
-  .board[data-n="1"] .label,
-  .board[data-n="2"] .label,
-  .board[data-n="3"] .label { font-size: 16px; }
+  .board[data-n="1"] .who,
+  .board[data-n="2"] .who,
+  .board[data-n="3"] .who { font-size: 16px; }
 
   .choice { font-size: 22px; }
   .card.split-stack .choice { font-size: 26px; }
@@ -1432,7 +1420,6 @@ h1, h2, h3 {
 }
 .postponed li { border-radius: 14px; background: white; font-weight: 700; min-height: 72px; }
 .postponed li + li { margin-top: 6px; }
-.postponed small { display: block; color: var(--ink-soft); margin-bottom: 4px; }
 .postponed li.fading { background: var(--green); color: white; justify-content: center; }
 .postponed .solid { flex: none; padding: 0 16px; }
 .framed.quiet .postponed { opacity: 0; pointer-events: none; }
