@@ -1038,3 +1038,11 @@ test('the home-screen icons, manifest and offline worker are served', async () =
   assert.match(await (await fetch(url + '/')).text(), /apple-touch-icon" href="\/icon-180\.png"/);
   srv.closeAllConnections(); srv.close();
 });
+
+test('wrong PINs lock out only the device that typed them, behind a proxy too', async () => {
+  const { srv, url } = await boot({ passcode: 'test-code' });
+  for (let i = 0; i < 10; i++) await post(url + '/api/login', { code: 'nope' }, { 'x-forwarded-for': '203.0.113.5, 10.0.0.1' });
+  assert.equal((await post(url + '/api/login', { code: 'test-code' }, { 'x-forwarded-for': '203.0.113.5' })).status, 429);
+  assert.equal((await post(url + '/api/login', { code: 'test-code' }, { 'x-forwarded-for': '198.51.100.7' })).status, 200);
+  srv.closeAllConnections(); srv.close();
+});

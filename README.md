@@ -38,7 +38,7 @@ Needs Node 20 or newer. There is nothing to install.
 
 ```bash
 npm run dev     # http://localhost:3000, restarts when you save a file
-npm test        # 78 tests
+npm test        # 79 tests
 ```
 
 With no PIN set, only this computer can open the app. To try it on a phone at home, run `APP_PIN=<your PIN> npm run dev` and open the computer's address on port 3000.
@@ -158,7 +158,7 @@ Run one instance with Node 20 or newer. The server listens on the supplied `PORT
 - iPhones usually hand Safari a JPEG copy of HEIC photos when you pick from Photos. Safari can also open HEIC itself. Chrome and Edge on a computer can't, and say so.
 - A photo the same shape as the screen fills it. A tall photo on a wide screen, or the other way round, shows whole over a soft, dimmed copy of itself.
 - Changing the PIN signs every device out.
-- Ten wrong PINs from one address means a 15-minute wait.
+- Ten wrong PINs from one address means a 15-minute wait. Behind Railway's proxy the visitor's own address is used, so one device can't lock out the house.
 - Time estimates in the starter chores are rough guesses, not researched.
 - The first clickable mockup, made before the full-screen card idea, is out of date. ROADMAP.md is the design to follow.
 
@@ -181,3 +181,4 @@ Run one instance with Node 20 or newer. The server listens on the supplied `PORT
 | December 20, 2026 | Added floor choices, room-aware laundry titles, a 2.5-second finish fade, postponed mini cards, My Week and photo swaps. Updated new-home defaults and removed weekly estimate text. Synthetic Node tests passed (68). |
 | December 22, 2026 | Sprint 5: sharing switch, up to 5 names, assignment and minutes per chore in Tasks and Add task, name chips on cards, one-tap mode and time estimates. Older homes missing settings load with defaults. Removing a person never leaves a chore with nobody. Checked in headless Chrome at 4 sizes with 1–12 cards: no overflow, all targets 48 px or more, one-tap finish in about 130 ms. Tests: 74 |
 | December 22, 2026 | Sprint 6: PNG Home Screen icons and manifest, a service worker and offline queue (finish chores offline, sent when the connection returns, Undo still works), keep-awake, night dimming with touch-to-brighten, a 2 px drift on wall screens, and backup download and restore. Restoring keeps the current home first. Checked in headless Chrome: offline finish, Undo, reload with no server, then sync. Tests: 78 |
+| December 22, 2026 | Sprints 5 and 6 deployed. PIN lockout now uses the visitor's address passed on by Railway's proxy, so one device can't lock out the house. My Week shows whose chore each one is. Tests: 79 |

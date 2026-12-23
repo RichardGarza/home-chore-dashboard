@@ -528,7 +528,7 @@ function renderWeek() {
       return `<section class="settings-block">
         <h2>${planDayLabel(state, index)} · ${date.format((state.today + index) * 86400000)}</h2>
         ${tasks.length ? `<ul>${tasks.map(task => `<li><strong>${esc(choreTitle(state, task))}</strong>
-          <span>${esc(roomName(state, task.room))}</span></li>`).join('')}</ul>` : '<p>No chores left</p>'}
+          <span>${esc([roomName(state, task.room), personName(state, task)].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>` : '<p>No chores left</p>'}
       </section>`;
     }).join('')}</div>
   </section>`;

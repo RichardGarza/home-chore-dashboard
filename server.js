@@ -167,7 +167,9 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
     });
 
     if (p === '/api/login' && m === 'POST') {
-      const ip = req.headers['x-real-ip'] || req.socket.remoteAddress;
+      // Behind Railway's proxy every request comes from the proxy. Use the visitor's address it passes on,
+      // so ten wrong PINs from one phone can't lock out the whole house.
+      const ip = req.headers['x-real-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
       if (tooMany(ip)) return send(res, 429, { error: 'Too many tries. Wait 15 minutes and try again.' });
       const { code } = await readJson(req);
       if (!passcode || !same(code, passcode)) {
