@@ -1,6 +1,6 @@
 # Home Chore Dashboard roadmap
 
-Last updated December 20, 2026. For where the build stands right now, see [README.md](README.md).
+Last updated December 22, 2026. For where the build stands right now, see [README.md](README.md).
 
 ## The app in short
 
@@ -74,8 +74,8 @@ Every settings change **saves by itself** as soon as you make it. A typed task o
 - **Tasks:** every chore by room. Tap one to rename, reschedule or remove it. Those edits save on change. Assigning a person waits until sharing is turned on.
 - **Rooms:** add, edit or remove rooms. Edits to an existing room save on change. Adding a room stays an explicit Add room action. Running setup again is still later work.
 - **Photos:** add photos from a phone or iPad, see them all, swap or remove any. The limit is 31 per home. Existing larger collections keep all their photos. Folder picking is not built, because the iPad and iPhone can’t open folders.
-- **People:** switch sharing on, then name up to 5 people. Chores split evenly until you assign them. This section is still a later-sprint placeholder.
-- **Options:** postpone priority colors live here and default on. Trash day can be changed here, and the new day saves right away. Time estimates and one-tap mode come later.
+- **People:** switch sharing on, then name up to 5 people. Chores split evenly until you assign them. Removing a person hands their chores back to the even split.
+- **Options:** trash day, postpone priority colors (default on), one-tap mode and time estimates (both default off). Each saves right away.
 
 ## How the app picks each day
 
@@ -196,9 +196,11 @@ Local Sprint 3 screens are in the main project: Add task with keyboard fallback 
 
 ### Sprint 5: People and options
 
-- [ ] Sharing switch, up to 5 names, assignment on each task
-- [ ] Names on dashboard cards
-- [ ] Time estimates and one-tap mode
+- [x] Sharing switch, up to 5 names, assignment on each task
+- [x] Names on dashboard cards
+- [x] Time estimates and one-tap mode
+
+Done December 22, 2026. Sharing, time estimates and one-tap mode all start off. Names show as a chip at the top right of each card. Assign a person or change minutes in Tasks or in Add task.
 
 ### Sprint 6: Wall and phone polish
 

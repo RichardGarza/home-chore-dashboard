@@ -458,6 +458,32 @@ h1, h2, h3 {
   text-overflow: ellipsis;
 }
 
+/* The room, and whose chore it is when sharing is on. */
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.label-row .label { min-width: 0; }
+
+.who {
+  flex: none;
+  max-width: 55%;
+  padding: 0.22em 0.7em;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card-ink) 16%, transparent);
+  color: var(--card-ink);
+  font-size: clamp(14px, min(4.4cqw, 6cqh), 24px);
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .meta h2 {
   margin-top: auto;
   padding-top: 10px;
@@ -887,6 +913,26 @@ h1, h2, h3 {
   box-shadow: none;
 }
 
+/* People in Settings */
+
+.people-list {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.people-list li {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.people-list .field { flex: 1; margin: 0; }
+.person-remove { flex: none; min-height: 58px; padding: 0 18px; }
+.settings-block .people-hint { margin-top: 12px; }
+.freq-grid.minutes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
 /* Photos in Settings */
 
 .photo-actions {
@@ -1190,7 +1236,7 @@ h1, h2, h3 {
     padding: 14px 18px;
   }
 
-  .label { font-size: 14px; }
+  .label, .who { font-size: 14px; }
 
   .meta h2 {
     margin-top: 2px;
@@ -1294,7 +1340,7 @@ h1, h2, h3 {
   flex-wrap: wrap;
   gap: 8px;
 }
-.settings-jumps .ghost { padding-inline: 14px; min-height: 44px; }
+.settings-jumps .ghost { padding-inline: 14px; min-height: 48px; }
 .settings-block h2 { scroll-margin-top: 90px; }
 
 /* The card itself fades. A negative delay keeps simultaneous finishes in sync on redraw. */

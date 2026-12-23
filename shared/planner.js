@@ -346,7 +346,12 @@ const actions = {
     if (a.people) {
       need(Array.isArray(a.people) && a.people.length >= 1 && a.people.length <= MAX_PEOPLE, `You can have up to ${MAX_PEOPLE} people.`);
       g.people = a.people.map((p) => text(p, 'Each person'));
-      s.tasks.forEach((t) => { if (Number.isInteger(a.removed) && t.who != null) t.who = t.who === a.removed ? null : t.who > a.removed ? t.who - 1 : t.who; });
+      s.tasks.forEach((t) => {
+        if (t.who == null) return;
+        if (Number.isInteger(a.removed)) t.who = t.who === a.removed ? null : t.who > a.removed ? t.who - 1 : t.who;
+        // A chore can't stay with someone who is no longer on the list. It goes back to the even split.
+        if (t.who != null && t.who >= g.people.length) t.who = null;
+      });
     }
     if (a.tz) { try { dayNumber(new Date(), a.tz); } catch { throw new BadInput('That time zone isn\'t valid.'); } g.tz = a.tz; }
     s.undo = null;

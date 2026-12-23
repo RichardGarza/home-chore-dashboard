@@ -915,3 +915,51 @@ test('a checklist change does not cancel chore Undo, but a chore change still do
   assert.equal((await post(url + '/api/action', { type: 'undo', version: again.choreVersion })).status, 400);
   srv.closeAllConnections(); srv.close();
 });
+
+test('sharing: chores can be assigned, and removing a person hands their chores back to the even split', () => {
+  const s = home(4);
+  apply(s, { type: 'settings', multi: true, people: ['A', 'B', 'C'] }, T);
+  const [one, two] = s.tasks;
+  apply(s, { type: 'editTask', id: one.id, name: one.name, room: one.room, who: 2, min: 25 }, T);
+  apply(s, { type: 'editTask', id: two.id, name: two.name, room: two.room, who: 1, min: two.min }, T);
+  assert.equal(s.tasks.find((t) => t.id === one.id).who, 2);
+  assert.equal(s.tasks.find((t) => t.id === one.id).min, 25);
+  const added = apply(s, { type: 'addTask', name: 'Water the plants', every: 7, who: 0, min: 5 }, T);
+  const plants = s.tasks.find((t) => t.name === 'Water the plants');
+  assert.equal(plants.who, 0); assert.equal(plants.min, 5); assert.ok(Number.isInteger(added.firstUp));
+  assert.throws(() => apply(s, { type: 'addTask', name: 'X', every: 7, who: 3 }, T));
+  // Remove B (position 1): B's chore goes back to the split, C moves up to position 1.
+  apply(s, { type: 'settings', people: ['A', 'C'], removed: 1 }, T);
+  assert.equal(s.tasks.find((t) => t.id === two.id).who, null);
+  assert.equal(s.tasks.find((t) => t.id === one.id).who, 1);
+  // Shrinking the list without saying who left still never leaves a chore with nobody.
+  apply(s, { type: 'settings', people: ['A'] }, T);
+  assert.equal(s.tasks.find((t) => t.id === one.id).who, null);
+  assert.equal(plants.who, 0);
+  assert.throws(() => apply(s, { type: 'settings', people: ['1', '2', '3', '4', '5', '6'] }, T));
+  assert.throws(() => apply(s, { type: 'settings', people: [] }, T));
+});
+
+test('one-tap mode, time estimates and sharing start off and switch on and off', () => {
+  const s = home(4);
+  assert.equal(s.settings.multi, false); assert.equal(s.settings.time, false); assert.equal(s.settings.oneTap, false);
+  apply(s, { type: 'settings', oneTap: true, time: true, multi: true }, T);
+  assert.deepEqual([s.settings.oneTap, s.settings.time, s.settings.multi], [true, true, true]);
+  apply(s, { type: 'settings', oneTap: false }, T);
+  assert.equal(s.settings.oneTap, false); assert.equal(s.settings.time, true);
+});
+
+test('an older home with missing settings loads with the defaults filled in', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hcd-'));
+  const s = home(3); delete s.settings.people; delete s.settings.oneTap; delete s.settings.priority;
+  fs.writeFileSync(path.join(dataDir, 'home.json'), JSON.stringify(s));
+  const srv = createApp({ dataDir }); await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${srv.address().port}`;
+  const v = await (await fetch(url + '/api/state')).json();
+  assert.deepEqual(v.settings.people, ['Person 1', 'Person 2']);
+  assert.equal(v.settings.oneTap, false); assert.equal(v.settings.priority, true); assert.equal(v.settings.max, 3);
+  const t = v.tasks[0];
+  const edited = await (await post(url + '/api/action', { type: 'editTask', id: t.id, name: t.name, room: t.room, who: 1, min: t.min })).json();
+  assert.equal(edited.tasks.find((x) => x.id === t.id).who, 1);
+  srv.closeAllConnections(); srv.close();
+});

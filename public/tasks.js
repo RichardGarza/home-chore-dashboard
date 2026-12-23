@@ -13,7 +13,9 @@ const add = {
   busy: false,
   firstUp: null,
   listening: false,
-  voiceNote: ''
+  voiceNote: '',
+  who: null,
+  min: null
 };
 
 const edit = {
@@ -22,6 +24,8 @@ const edit = {
   name: '',
   room: 0,
   every: null,
+  who: null,
+  min: 10,
   type: 'common',
   floor: 'hard',
   basket: false,
@@ -59,6 +63,33 @@ function roomButtons(state, esc, selected, action) {
   </div>`;
 }
 
+const MINUTES = [5, 10, 15, 20, 30, 45, 60, 90];
+
+// Who does it: only when sharing is on. Empty means the chores split evenly.
+function whoButtons(state, esc, selected, action) {
+  const people = state.settings.people || [];
+  return `<fieldset class="choice-set">
+    <legend>Who</legend>
+    <div class="room-picks" role="group" aria-label="Who">
+      <button class="pick${selected == null ? ' on' : ''}" type="button" data-s3="${action}" data-value="" aria-pressed="${selected == null}">Split evenly</button>
+      ${people.map((name, index) => `<button class="pick${selected === index ? ' on' : ''}" type="button" data-s3="${action}" data-value="${index}" aria-pressed="${selected === index}">${esc(name)}</button>`).join('')}
+    </div>
+  </fieldset>`;
+}
+
+// Rough minutes: only when time estimates are on.
+function minuteButtons(esc, selected, action) {
+  const list = MINUTES.includes(selected) || selected == null ? MINUTES : [...MINUTES, selected].sort((a, b) => a - b);
+  return `<fieldset class="choice-set">
+    <legend>About how long</legend>
+    <div class="freq-grid minutes" role="group" aria-label="Minutes">
+      ${list.map((value) => `<button class="pick${selected === value ? ' on' : ''}" type="button" data-s3="${action}" data-value="${value}" aria-pressed="${selected === value}">${esc(value)} min</button>`).join('')}
+    </div>
+  </fieldset>`;
+}
+
+const readWho = (value) => (value === '' || value == null ? null : Number(value));
+
 export function speechSupported() {
   return !!Speech;
 }
@@ -72,6 +103,8 @@ export function resetAdd() {
   add.busy = false;
   add.firstUp = null;
   add.listening = false;
+  add.who = null;
+  add.min = null;
   add.voiceNote = speechSupported() ? '' : 'This browser has no speech button. Type the name, or use the keyboard microphone.';
 }
 
@@ -81,6 +114,8 @@ export function resetEdit() {
   edit.name = '';
   edit.room = 0;
   edit.every = null;
+  edit.who = null;
+  edit.min = 10;
   edit.type = 'common';
   edit.floor = 'hard';
   edit.basket = false;
@@ -119,7 +154,7 @@ export function addSheetHtml(state, esc) {
   return `<div class="sheet">
     <form class="panel add-panel" id="add-task-form" role="dialog" aria-modal="true" aria-labelledby="add-title">
       <h2 id="add-title">Add task</h2>
-      <p>Say or type the name, then tap how often. Room is optional.</p>
+      <p>Say or type the name, then tap how often. ${state.settings.multi ? 'Room and person are optional.' : 'Room is optional.'}</p>
       <label class="field">
         <span>Task name</span>
         <input id="add-task-name" maxlength="60" autocomplete="off" value="${esc(add.name)}" aria-label="Task name">
@@ -134,6 +169,8 @@ export function addSheetHtml(state, esc) {
         <legend>How often</legend>
         ${freqButtons(esc, add.every, 'add-freq')}
       </fieldset>
+      ${state.settings.multi ? whoButtons(state, esc, add.who, 'add-who') : ''}
+      ${state.settings.time ? minuteButtons(esc, add.min, 'add-min') : ''}
       <p class="form-error" role="alert">${esc(add.error)}</p>
       <div class="sheet-actions">
         <button class="ghost" type="button" data-act="sheet-close">Close</button>
@@ -202,6 +239,8 @@ function taskEditorHtml(state, esc) {
       ${trash && edit.every == null ? `<p class="hint">Trash stays on ${esc(DAYS[state.settings.trash])}. Pick a schedule to change that.</p>` : ''}
       ${freqButtons(esc, edit.every, 'task-freq')}
     </fieldset>
+    ${state.settings.multi ? whoButtons(state, esc, edit.who, 'task-who') : ''}
+    ${state.settings.time ? minuteButtons(esc, edit.min, 'task-min') : ''}
     <p class="form-error" role="alert">${esc(edit.error)}</p>
     ${edit.error ? '<button class="ghost" type="button" data-s3="discard-edit">Discard unsaved changes</button>' : ''}
     <div class="sheet-actions">
@@ -209,6 +248,14 @@ function taskEditorHtml(state, esc) {
       <button class="ghost" type="button" data-s3="task-ask-remove">Remove</button>
     </div>
   </form>`;
+}
+
+function rowNote(state, task) {
+  const parts = [whenLabel(state, task)];
+  const people = state.settings.people || [];
+  if (state.settings.multi && task.who != null && people[task.who]) parts.push(people[task.who]);
+  if (state.settings.time && task.min) parts.push(`${task.min} min`);
+  return parts.join(' · ');
 }
 
 export function tasksSectionHtml(state, esc) {
@@ -228,7 +275,7 @@ export function tasksSectionHtml(state, esc) {
             ${chores.map((task) => `<li>
               <button class="task-row" type="button" data-s3="edit-task" data-id="${task.id}" id="task-${task.id}">
                 <span>${esc(task.name)}</span>
-                <small>${esc(whenLabel(state, task))}</small>
+                <small>${esc(rowNote(state, task))}</small>
               </button>
             </li>`).join('')}
           </ul>
@@ -240,7 +287,7 @@ export function tasksSectionHtml(state, esc) {
           ${extra.map((task) => `<li>
             <button class="task-row" type="button" data-s3="edit-task" data-id="${task.id}" id="task-${task.id}">
               <span>${esc(task.name)}</span>
-              <small>${esc(whenLabel(state, task))}</small>
+              <small>${esc(rowNote(state, task))}</small>
             </button>
           </li>`).join('')}
         </ul>
@@ -343,6 +390,8 @@ function startEditTask(state, id) {
   edit.name = task.name;
   edit.room = task.room;
   edit.every = task.fix != null ? null : task.every;
+  edit.who = Number.isInteger(task.who) && task.who < (state.settings.people || []).length ? task.who : null;
+  edit.min = Number.isInteger(task.min) ? task.min : 10;
 }
 
 function startEditRoom(state, id) {
@@ -401,6 +450,8 @@ function taskChanged(task) {
   if (!task) return false;
   if (edit.name.trim() !== task.name) return true;
   if (edit.room !== task.room) return true;
+  if ((edit.who ?? null) !== (task.who ?? null)) return true;
+  if (edit.min !== task.min) return true;
   if (edit.every != null && (task.fix != null || edit.every !== task.every)) return true;
   return false;
 }
@@ -427,7 +478,7 @@ async function saveOpenTask() {
   edit.busy = true;
   edit.error = '';
   setBusy(true);
-  const body = { type: 'editTask', id: task.id, name: edit.name, room: edit.room, who: task.who, min: task.min };
+  const body = { type: 'editTask', id: task.id, name: edit.name, room: edit.room, who: edit.who, min: edit.min };
   if (edit.every != null) body.every = edit.every;
   try {
     setState(await postAction(api, body));
@@ -502,6 +553,8 @@ export function bindTasks(app, helpers) {
     if (!state?.ready) return;
 
     if (action === 'add-room') { add.room = Number(button.dataset.value); render(); return; }
+    if (action === 'add-who') { add.who = readWho(button.dataset.value); render(); return; }
+    if (action === 'add-min') { add.min = Number(button.dataset.value); render(); return; }
     if (action === 'add-freq') { add.every = Number(button.dataset.value); add.error = ''; render(); return; }
     if (action === 'add-another') { resetAdd(); render(); document.getElementById('add-task-name')?.focus(); return; }
     if (action === 'add-voice') {
@@ -567,6 +620,13 @@ export function bindTasks(app, helpers) {
     if (action === 'edit-task') { startEditTask(state, Number(button.dataset.id)); render(); document.getElementById('edit-task-name')?.focus(); return; }
     if (action === 'task-room') {
       edit.room = Number(button.dataset.value);
+      render();
+      queueSave(saveOpenTask);
+      return;
+    }
+    if (action === 'task-who' || action === 'task-min') {
+      if (action === 'task-who') edit.who = readWho(button.dataset.value);
+      else edit.min = Number(button.dataset.value);
       render();
       queueSave(saveOpenTask);
       return;
@@ -704,9 +764,12 @@ export function bindTasks(app, helpers) {
       setBusy(true);
       render();
       try {
-        const state = await postAction(api, { type: 'addTask', name: add.name, every: add.every, room: add.room });
-        setState(state);
-        add.firstUp = state.result?.firstUp ?? 0;
+        const body = { type: 'addTask', name: add.name, every: add.every, room: add.room };
+        if (getState()?.settings.multi && add.who != null) body.who = add.who;
+        if (add.min != null) body.min = add.min;
+        const saved = await postAction(api, body);
+        setState(saved);
+        add.firstUp = saved.result?.firstUp ?? 0;
         add.busy = false;
         setFocus('');
       } catch (error) {
@@ -759,7 +822,7 @@ let keepField = null;
 
 export function rememberEditorFocus() {
   const active = document.activeElement;
-  if (active?.id === 'add-task-name' || active?.id === 'edit-task-name' || active?.id === 'edit-room-name') {
+  if (active?.id && active.tagName === 'INPUT' && active.closest('#app') && !['checkbox', 'radio', 'file'].includes(active.type) && active.id !== 'pin-input') {
     keepField = { id: active.id, start: active.selectionStart, end: active.selectionEnd };
     return;
   }

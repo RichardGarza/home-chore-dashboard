@@ -41,7 +41,9 @@ export function parseState(text) {
     || !parsed.settings || typeof parsed.settings !== 'object' || Array.isArray(parsed.settings)) {
     throw new Error('not a state file');
   }
-  return { ...emptyState(), ...parsed };
+  const blank = emptyState();
+  // Older homes may lack newer settings, such as people or the priority switch. Fill those in.
+  return { ...blank, ...parsed, settings: { ...blank.settings, ...parsed.settings } };
 }
 
 export function createStore(dir, { now = Date.now, volume = false } = {}) {

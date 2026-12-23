@@ -6,7 +6,7 @@ A touch-first wall dashboard that shows today's chores as big cards. Tap a card,
 
 ## Where things stand
 
-**December 20, 2026: The checklist is in: a 📝 button in the bottom-right corner for one-off reminders that stay until they're checked off, kept apart from chores. Earlier the same day: Sprint 3 local tasks and settings are in the main project, and the Railway JSON storage safeguards are merged. Add task, task editing, rooms, trash day and the daily limit are in local code. Settings save automatically. Saves are flushed atomic writes of `home.json`, with 30 daily snapshots and recovery. On Railway with no volume, the API returns 503 instead of saving ephemerally. Local `data/` still works without a volume. The look was redone in the house colors, and photo uploads with a daily photo frame are in local code. People stays a later-sprint placeholder. The 16-tile layout was not adopted. Real-device checks are still open. Nothing new was pushed.**
+**December 22, 2026: Sprint 5 is done. Sharing with up to 5 people, names on cards, per-chore assignment, time estimates and one-tap mode are in Settings, all off by default. Railway deploys from GitHub `main`, so every push goes live. Real-device checks are still open.**
 
 | Piece | State |
 | --- | --- |
@@ -16,11 +16,12 @@ A touch-first wall dashboard that shows today's chores as big cards. Tap a card,
 | Dashboard, PIN screen and live updates | Text-forward cards colored by room on a drawn scene (or today's photo) that finished cards reveal, version-checked undo, live updates, and shape-sensitive Done / Do tomorrow choices. Add task is a real sheet with a name, optional room, nine schedules, and voice when the browser supports it |
 | Checklist | Done, tested. A 📝 button at bottom right opens a list of one-off reminders, added by typing or speech. Checked items go away after about a second. Items last across days and show on every device. Chores, the daily limit and chore Undo ignore them |
 | Setup | First-time setup asks about bedrooms, a kitchen and bathrooms, then living, dining and other common spaces. Review each room and its chores before choosing trash day and the daily limit. |
-| Settings | 7-day plan with a 1–12 daily limit, tasks by room with rename/reschedule/remove, rooms add/edit/remove, photos, trash day, and postpone priority. Settings save automatically. People stays a later-sprint placeholder. Sharing and time estimates stay off |
+| Settings | 7-day plan with a 1–12 daily limit, tasks by room with rename/reschedule/remove/assign/minutes, rooms add/edit/remove, photos, people, trash day, postpone priority, one-tap mode and time estimates. Settings save automatically. Sharing, time estimates and one-tap start off |
+| People | Done, tested. Up to 5 names. Each card shows its person as a chip. Unassigned chores split evenly. Removing a person hands their chores back to the split |
 | Photo frame | Add photos in Settings from an iPhone or iPad. Each is shrunk on the device to 2560 px on its long side (about 0.3 to 1.5 MB), saved on this app's volume, and shown one a day with no repeats until all have had a turn. When the last card goes, the photo fills the screen and the header fades after 8 seconds. Folder picking was not built, because the iPad can't open folders |
 | Chore pictures | Drawn in `design/pictures/` and copied to `public/pictures/`. The current cards are text-forward and do not show them |
 | GitHub repository | Local `main` tracks `origin/main` at `RichardGarza/home-chore-dashboard` |
-| Railway | Local configuration is in `railway.json`. Live deployment and volume persistence are unverified |
+| Railway | Deploys automatically from GitHub `main` (confirmed by the owner, December 22). Every push is a production deploy |
 | Real-device and home-screen checks | Still open. Spoken-task and full iPad/iPhone acceptance are not marked |
 
 ### Latest local checks
@@ -35,7 +36,7 @@ Needs Node 20 or newer. There is nothing to install.
 
 ```bash
 npm run dev     # http://localhost:3000, restarts when you save a file
-npm test        # 71 tests
+npm test        # 74 tests
 ```
 
 With no PIN set, only this computer can open the app. To try it on a phone at home, run `APP_PIN=<your PIN> npm run dev` and open the computer's address on port 3000.
@@ -49,6 +50,7 @@ With no PIN set, only this computer can open the app. To try it on a phone at ho
 | `shared/planner.js` | Chooses each day's chores, and makes every change to the data |
 | `shared/templates.js` | Starter chores for each room. Edit this to change the defaults |
 | `public/` | Dashboard, PIN screen, local setup wizard, Add task, settings and styles. Cards show the chore name and room, not the drawings |
+| `public/options.js` | People and Options in Settings: sharing, names, and the switches |
 | `public/checklist.js`, `public/checklist.css` | The checklist button and list. It sits outside the dashboard's redraws, so typing and speech aren't interrupted |
 | `public/photos.js` | Shrinks photos on the device, uploads them, the Photos list in Settings, and the photo behind the cards |
 | `design/pictures/` | Chore pictures, named to match each chore's `pic` value |
@@ -169,3 +171,4 @@ Run one instance with Node 20 or newer. The server listens on the supplied `PORT
 | December 20, 2026 | Replaced the combined room count with separate questions. Tested with synthetic homes in 60 Node tests and six Chromium viewport sizes. |
 | December 20, 2026 | Added the checklist: a 📝 button at bottom right for one-off reminders, added by typing or speech, kept until checked off and stored apart from chores. Chore Undo survives checklist changes. Checked in Chromium with 1–12 cards at 1920×1080, 1366×768, 1080×1920 and 390×844, with the list open, hidden and beside Pushed to tomorrow: no overlap with cards, every target 48 px or more. Tests: 71 |
 | December 20, 2026 | Added floor choices, room-aware laundry titles, a 2.5-second finish fade, postponed mini cards, My Week and photo swaps. Updated new-home defaults and removed weekly estimate text. Synthetic Node tests passed (68). |
+| December 22, 2026 | Sprint 5: sharing switch, up to 5 names, assignment and minutes per chore in Tasks and Add task, name chips on cards, one-tap mode and time estimates. Older homes missing settings load with defaults. Removing a person never leaves a chore with nobody. Checked in headless Chrome at 4 sizes with 1–12 cards: no overflow, all targets 48 px or more, one-tap finish in about 130 ms. Tests: 74 |

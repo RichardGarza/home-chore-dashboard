@@ -6,6 +6,7 @@ import {
 } from './tasks.js';
 import { attachScenePhoto, bindPhotos, photosSectionHtml, refitPhoto, resetPhotos } from './photos.js';
 import { mountChecklist, syncChecklist } from './checklist.js';
+import { bindOptions, optionsSectionHtml, peopleSectionHtml } from './options.js';
 
 const app = document.getElementById('app');
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -310,28 +311,30 @@ function cardHtml(state, slot) {
   const gone = slot.status !== 'open' && !fading;
   const selected = ui.selected === slot.id && slot.status === 'open';
   const who = personName(state, task);
-  const minutes = state.settings.time && task.min ? `${task.min} min` : '';
-  const extra = [who, minutes].filter(Boolean).join(' · ');
+  const minutes = state.settings.time && task.min ? `About ${task.min} min` : '';
   const tone = Math.abs(task.room || task.id) % 4;
   const pushed = pushedCount(task);
   const showPriority = priorityOn(state) && slot.status === 'open' && pushed > 0;
   const level = showPriority ? Math.min(pushed, 3) : 0;
   const note = showPriority ? pushLabel(pushed) : '';
   const title = choreTitle(state, task);
-  const aria = [title, title === task.name && roomName(state, task.room), note].filter(Boolean).join('. ');
+  const aria = [title, title === task.name && roomName(state, task.room), who, minutes, note].filter(Boolean).join('. ');
   const hidden = slot.status !== 'open';
   return `<article class="card ${slot.status}${gone ? ' gone' : ''}${fading ? ' fading' : ''}${level ? ` priority-${level}` : ''}" data-id="${task.id}" data-tone="${tone}" data-priority="${level}" ${fading ? fadeStyle(fade) : ''}${hidden ? ' aria-hidden="true"' : ''}>
     <div class="meta">
-      <div class="label">${esc(roomName(state, task.room))}</div>
+      <div class="label-row">
+        <div class="label">${esc(roomName(state, task.room))}</div>
+        ${who ? `<span class="who">${esc(who)}</span>` : ''}
+      </div>
       <h2>${esc(title)}</h2>
-      ${extra ? `<p>${esc(extra)}</p>` : ''}
+      ${minutes ? `<p>${esc(minutes)}</p>` : ''}
       ${note ? `<p class="push-note">${esc(note)}</p>` : ''}
     </div>
     ${fading && slot.status === 'done' ? '<strong class="praise">Good job!</strong>' : ''}
     ${hidden ? '' : selected ? `<div class="choices">
       <button class="choice done" type="button" data-act="done" data-id="${task.id}">Done</button>
       <button class="choice later" type="button" data-act="later" data-id="${task.id}">Do tomorrow</button>
-    </div>` : `<button class="card-hit" type="button" data-act="pick" data-id="${task.id}" aria-label="${esc(aria)}"></button>`}
+    </div>` : `<button class="card-hit" type="button" data-act="pick" data-id="${task.id}" aria-label="${esc(state.settings.oneTap ? `Done: ${aria}` : aria)}"></button>`}
   </article>`;
 }
 
@@ -525,7 +528,6 @@ function planDayLabel(state, index) {
 
 function renderSettings() {
   const state = ui.state;
-  const on = priorityOn(state);
   app.innerHTML = `<section class="screen settings">
     <header class="top">
       <div class="brand">Settings</div>
@@ -536,51 +538,18 @@ function renderSettings() {
     <div class="settings-list">
       <p class="settings-note">Settings save as soon as you change them. Close just leaves this screen.</p>
       <nav class="settings-jumps" aria-label="Jump to settings">
-        ${['Plan', 'Tasks', 'Rooms', 'Photos', 'Options'].map((name) =>
+        ${['Plan', 'Tasks', 'Rooms', 'Photos', 'People', 'Options'].map((name) =>
           `<button type="button" class="ghost" data-act="jump" data-section="${name.toLowerCase()}-heading">${name}</button>`).join('')}
       </nav>
       ${planSectionHtml(state, esc, planDayLabel, taskById)}
       ${tasksSectionHtml(state, esc)}
       ${roomsSectionHtml(state, esc)}
       ${photosSectionHtml(state, esc)}
-      <section class="settings-block" aria-labelledby="people-heading">
-        <h2 id="people-heading">People</h2>
-        <p>Every device shows the same chores. Individual assignments aren’t available yet.</p>
-      </section>
-      <section class="settings-block" aria-labelledby="options-heading">
-        <h2 id="options-heading">Options</h2>
-        ${trashSectionHtml(state, esc)}
-        <div class="option-row">
-          <div>
-            <h3 id="priority-label">Postpone priority colors</h3>
-            <p id="priority-help">When this is on, a chore that was pushed off leans orange. A third push-off is the highest mark and may blink. The card also says how many times it was pushed off.</p>
-          </div>
-          <button class="switch" id="priority-switch" type="button" role="switch" data-act="priority" aria-checked="${on ? 'true' : 'false'}" aria-labelledby="priority-label" aria-describedby="priority-help">${on ? 'On' : 'Off'}</button>
-        </div>
-      </section>
+      ${peopleSectionHtml(state, esc)}
+      ${optionsSectionHtml(state, esc, trashSectionHtml(state, esc))}
     </div>
     ${toastHtml()}
   </section>`;
-}
-
-async function savePriority(next) {
-  if (savingNow() || !ui.state) return;
-  ui.busy = true;
-  ui.settingsFocus = 'priority-switch';
-  try {
-    ui.state = await api('/api/action', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'settings', priority: next })
-    });
-  } catch (error) {
-    showToast(error.status === 401 ? 'Sign in first.' : (error.message || 'That setting didn\'t save.'));
-    if (error.status === 401) signedOut();
-  } finally {
-    ui.busy = false;
-    render();
-    flushMissedRefresh();
-  }
 }
 
 function captureFocus() {
@@ -743,7 +712,6 @@ app.addEventListener('click', (event) => {
     });
     return;
   }
-  if (act === 'priority') { savePriority(!priorityOn(ui.state)); return; }
   if (act === 'undo') { change('undo'); return; }
   if (act === 'done' || act === 'later') {
     if (accidentalChoiceTap(event)) return;
@@ -837,6 +805,19 @@ bindTasks(app, {
   render,
   getState: () => ui.state,
   setState(state) { ui.state = state; },
+  onAuth: signedOut,
+  showToast,
+  setFocus(id) { ui.settingsFocus = id; },
+  isBusy: savingNow,
+  setBusy(value) { ui.busy = value; },
+  flushMissedRefresh
+});
+
+bindOptions(app, {
+  api,
+  render,
+  getState: () => ui.state,
+  setState(state) { ui.state = overlayLocal(state); },
   onAuth: signedOut,
   showToast,
   setFocus(id) { ui.settingsFocus = id; },
