@@ -5,13 +5,37 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { emptyState, startDay, plan, weeklyLoad, apply, dayNumber, BadInput, addPhoto, swapPhoto, removePhoto, needsPhoto, pickPhoto, MAX_PHOTOS } from './shared/planner.js';
-import { createStore, openStore } from './store.js';
+import { createStore, openStore, parseState } from './store.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const MB = 1048576;
 // Photos are shrunk on the phone before upload, to about 0.3 to 1.5 MB each. These limits leave
 // room on a small Railway volume (0.5 GB on the Free and Trial plans).
 export const PHOTO_MAX_BYTES = 10 * MB, PHOTO_TOTAL_BYTES = 300 * MB;
+// A backup with every photo is about 1.4 times the photos' size, because they travel as text.
+export const RESTORE_MAX_BYTES = 460 * MB;
+const BACKUP_KIND = 'home-chore-dashboard-backup';
+
+// Check a backup before anything is replaced. Returns the home and its photos, or says what's wrong.
+export function readBackup(body) {
+  if (!body || typeof body !== 'object' || body.kind !== BACKUP_KIND || !body.state) throw new BadInput('That file isn’t a backup from this app.');
+  let state;
+  try { state = parseState(JSON.stringify(body.state)); } catch { throw new BadInput('That backup is damaged. Nothing was changed.'); }
+  if (!state.ready) throw new BadInput('That backup has no home set up in it. Nothing was changed.');
+  const photos = new Map();
+  for (const [id, data] of Object.entries(body.photos || {})) {
+    if (!/^[0-9a-f-]{36}$/.test(id) || typeof data !== 'string') throw new BadInput('A photo in that backup is damaged. Nothing was changed.');
+    const buf = Buffer.from(data, 'base64');
+    try { checkPhoto(buf); } catch { throw new BadInput('A photo in that backup is damaged. Nothing was changed.'); }
+    photos.set(id, buf);
+  }
+  // Make sure new chores, rooms and reminders never reuse an id that is already in the backup.
+  const ids = [...state.tasks, ...state.rooms, ...(state.notes || [])].map((x) => x.id).filter(Number.isInteger);
+  state.nextId = Math.max(Number.isInteger(state.nextId) ? state.nextId : 1, ...ids.map((id) => id + 1));
+  state.undo = null;
+  state.photos = (Array.isArray(state.photos) ? state.photos : []).filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id));
+  return { state, photos };
+}
 
 // Read a JPEG's size from its frame header, or say why the file can't be used.
 export function checkPhoto(buf) {
@@ -174,6 +198,38 @@ export function createApp({ dataDir, store = null, passcode = '', production = f
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
         res.write(`retry: 3000\ndata: ${version}\n\n`); listeners.add(res);
         return req.on('close', () => listeners.delete(res));
+      }
+      if (p === '/api/backup' && m === 'GET') {
+        rollover();
+        const { undo, ...home } = state;
+        const withPhotos = url.searchParams.get('photos') === '1';
+        const photos = {};
+        if (withPhotos) for (const id of state.photos || []) { try { photos[id] = fs.readFileSync(path.join(photoDir, id + '.jpg')).toString('base64'); } catch { /* a missing file is left out */ } }
+        const day = new Date(clock()).toISOString().slice(0, 10);
+        const body = JSON.stringify({ kind: BACKUP_KIND, v: 1, savedAt: new Date(clock()).toISOString(), state: home, ...(withPhotos ? { photos } : {}) });
+        return send(res, 200, body, { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="chores-backup-${day}${withPhotos ? '-with-photos' : ''}.json"` });
+      }
+      if (p === '/api/restore' && m === 'POST') {
+        if (!/^application\/json/.test(req.headers['content-type'] || '')) throw new BadInput('Expected JSON.');
+        if ((+req.headers['content-length'] || 0) > RESTORE_MAX_BYTES) { req.resume(); throw Object.assign(new BadInput('That backup is too big to restore here.'), { code: 413 }); }
+        let body;
+        try { body = JSON.parse(await read(req, RESTORE_MAX_BYTES)); } catch (e) { if (e instanceof BadInput) throw e; throw new BadInput('That file isn’t a backup from this app.'); }
+        const { state: incoming, photos } = readBackup(body);
+        // Keep the current home before anything changes. Photo files already on the volume are never removed by a restore.
+        const kept = storage.keepCopy ? storage.keepCopy('before-restore') : null;
+        for (const [id, buf] of photos) {
+          const file = path.join(photoDir, id + '.jpg');
+          if (!fs.existsSync(file)) writePhoto(file, buf);
+        }
+        // A backup made without photos keeps the photos the frame has now, so a restore never hides them.
+        if (!body.photos) incoming.photos = [...new Set([...incoming.photos, ...(state.photos || [])])];
+        incoming.photos = incoming.photos.filter((id) => fs.existsSync(path.join(photoDir, id + '.jpg')));
+        commit((s) => {
+          for (const key of Object.keys(s)) delete s[key];
+          Object.assign(s, incoming);
+          pickPhoto(s, today());
+        });
+        return send(res, 200, { ...view(), result: { kept, tasks: incoming.tasks.length, rooms: incoming.rooms.length, photos: incoming.photos.length } });
       }
       const photo = /^\/(?:api\/)?photos\/([0-9a-f-]{36})$/.exec(p);
       const replacing = m === 'PUT' && p.startsWith('/api/') && photo?.[1];

@@ -913,6 +913,27 @@ h1, h2, h3 {
   box-shadow: none;
 }
 
+/* Backup in Settings */
+
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  text-align: center;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.backup-actions .link-button { min-height: 52px; padding: 0 26px; font-size: 18px; }
+.settings-block .backup-actions + .hint { margin-top: 10px; }
+.restore-title { margin-top: 24px; padding-top: 18px; border-top: 1.5px solid var(--rinse-deep); }
+
 /* People in Settings */
 
 .people-list {

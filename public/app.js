@@ -7,6 +7,7 @@ import {
 import { attachScenePhoto, bindPhotos, photosSectionHtml, refitPhoto, resetPhotos } from './photos.js';
 import { mountChecklist, syncChecklist } from './checklist.js';
 import { bindOptions, optionsSectionHtml, peopleSectionHtml } from './options.js';
+import { backupSectionHtml, bindBackup, resetBackup } from './backup.js';
 
 const app = document.getElementById('app');
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -538,7 +539,7 @@ function renderSettings() {
     <div class="settings-list">
       <p class="settings-note">Settings save as soon as you change them. Close just leaves this screen.</p>
       <nav class="settings-jumps" aria-label="Jump to settings">
-        ${['Plan', 'Tasks', 'Rooms', 'Photos', 'People', 'Options'].map((name) =>
+        ${['Plan', 'Tasks', 'Rooms', 'Photos', 'People', 'Options', 'Backup'].map((name) =>
           `<button type="button" class="ghost" data-act="jump" data-section="${name.toLowerCase()}-heading">${name}</button>`).join('')}
       </nav>
       ${planSectionHtml(state, esc, planDayLabel, taskById)}
@@ -547,6 +548,7 @@ function renderSettings() {
       ${photosSectionHtml(state, esc)}
       ${peopleSectionHtml(state, esc)}
       ${optionsSectionHtml(state, esc, trashSectionHtml(state, esc))}
+      ${backupSectionHtml(state, esc)}
     </div>
     ${toastHtml()}
   </section>`;
@@ -698,7 +700,7 @@ app.addEventListener('click', (event) => {
     ui.settingsFocus = 'settings-close';
     closeChoices();
     if (ui.sheet === 'add') resetAdd();
-    if (ui.sheet === 'settings') { resetEdit(); resetPhotos(); }
+    if (ui.sheet === 'settings') { resetEdit(); resetPhotos(); resetBackup(); }
     render();
     return;
   }
@@ -813,7 +815,7 @@ bindTasks(app, {
   flushMissedRefresh
 });
 
-bindOptions(app, {
+const settingsHelpers = {
   api,
   render,
   getState: () => ui.state,
@@ -824,7 +826,10 @@ bindOptions(app, {
   isBusy: savingNow,
   setBusy(value) { ui.busy = value; },
   flushMissedRefresh
-});
+};
+bindBackup(app, settingsHelpers);
+
+bindOptions(app, settingsHelpers);
 
 mountChecklist({
   post: (action) => api('/api/action', {

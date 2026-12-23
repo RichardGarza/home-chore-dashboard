@@ -136,6 +136,12 @@ export function createStore(dir, { now = Date.now, volume = false } = {}) {
       state = next;
       writeSnapshot(state);
     },
+    // Before a restore replaces the home, keep the current one beside it. These are never removed automatically.
+    keepCopy(label) {
+      const file = path.join(dir, `home.${label}-${new Date(now()).toISOString().replace(/[:.]/g, '-')}.json`);
+      writeJsonAtomic(file, state);
+      return path.basename(file);
+    },
     info: () => ({ ok: true, path: dir, volume, volumeId: marker.id, boots: marker.boots }),
   };
 }

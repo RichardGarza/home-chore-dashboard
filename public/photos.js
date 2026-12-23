@@ -123,7 +123,7 @@ export function photosSectionHtml(state, esc) {
   return `<section class="settings-block" aria-labelledby="photos-heading">
     <h2 id="photos-heading">Photos</h2>
     <p>Keep up to ${MAX_PHOTOS} photos. The frame shuffles them daily without repeats until each has had a turn. Finished cards reveal it, and it fills the screen once today’s chores are done.</p>
-    <p class="hint">Photos are shrunk on this device before they upload, so they stay sharp on the iPad without filling storage. Location details are removed. Keep your originals. The app’s daily backups cover chores and settings only.</p>
+    <p class="hint">Photos are shrunk on this device before they upload, so they stay sharp on the iPad without filling storage. Location details are removed. Keep your originals. The app’s daily copies cover chores and settings only. To save the photos too, use Download with photos in Backup.</p>
     <div class="photo-actions">
       <button class="solid" id="photo-add" type="button" data-photo="pick" ${up.busy || full ? 'disabled' : ''}>${up.busy ? 'Adding photos…' : 'Add photos'}</button>
       <input class="photo-input" id="photo-input" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">

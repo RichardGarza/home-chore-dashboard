@@ -963,3 +963,65 @@ test('an older home with missing settings loads with the defaults filled in', as
   assert.equal(edited.tasks.find((x) => x.id === t.id).who, 1);
   srv.closeAllConnections(); srv.close();
 });
+
+test('backup downloads the home, with or without photos, and restore brings it back on a fresh server', async () => {
+  const a = await boot({});
+  await post(a.url + '/api/action', { type: 'setup', rooms: ROOMS, max: 5, trash: 4, tz: 'America/Los_Angeles' });
+  await post(a.url + '/api/action', { type: 'addTask', name: 'Water the plants', every: 14 });
+  await post(a.url + '/api/action', { type: 'addNote', text: 'Buy dish soap' });
+  const photoId = (await (await fetch(a.url + '/api/photos', { method: 'POST', body: jpeg() })).json()).photos[0];
+  const plain = await fetch(a.url + '/api/backup');
+  assert.match(plain.headers.get('content-disposition'), /attachment; filename="chores-backup-\d{4}-\d{2}-\d{2}\.json"/);
+  const small = await plain.json();
+  assert.equal(small.kind, 'home-chore-dashboard-backup'); assert.equal(small.photos, undefined); assert.equal(small.state.undo, undefined);
+  const full = await (await fetch(a.url + '/api/backup?photos=1')).json();
+  assert.ok(full.photos[photoId].length > 100);
+  await new Promise((r) => { a.srv.closeAllConnections(); a.srv.close(r); });
+
+  // A brand-new server, not set up yet, takes the backup with its photos.
+  const b = await boot({});
+  const restored = await (await post(b.url + '/api/restore', full)).json();
+  assert.equal(restored.ready, true); assert.equal(restored.settings.max, 5); assert.equal(restored.settings.trash, 4);
+  assert.ok(restored.tasks.some((t) => t.name === 'Water the plants'));
+  assert.deepEqual(restored.notes.map((n) => n.text), ['Buy dish soap']);
+  assert.deepEqual(restored.photos, [photoId]); assert.equal(restored.result.photos, 1);
+  assert.equal((await fetch(`${b.url}/photos/${photoId}`)).status, 200);
+  // New items never reuse an id from the backup.
+  const added = await (await post(b.url + '/api/action', { type: 'addNote', text: 'Second' })).json();
+  assert.ok(added.result.id > Math.max(...restored.tasks.map((t) => t.id), ...restored.rooms.map((r) => r.id)));
+
+  // A backup without photos keeps the frame's current photos.
+  const kept = await (await post(b.url + '/api/restore', small)).json();
+  assert.deepEqual(kept.photos, [photoId]);
+  // Photos whose files are gone are dropped from the list.
+  fs.rmSync(path.join(b.dataDir, 'photos', photoId + '.jpg'));
+  const again = await (await post(b.url + '/api/restore', small)).json();
+  assert.deepEqual(again.photos, []);
+  const copies = fs.readdirSync(b.dataDir).filter((n) => n.startsWith('home.before-restore-'));
+  assert.equal(copies.length, 3);
+  assert.ok(copies.some((n) => JSON.parse(fs.readFileSync(path.join(b.dataDir, n), 'utf8')).notes.some((x) => x.text === 'Second')));
+  b.srv.closeAllConnections(); b.srv.close();
+});
+
+test('restore refuses files that are not good backups and changes nothing', async () => {
+  const { srv, url, dataDir } = await boot({});
+  await post(url + '/api/action', { type: 'setup', rooms: ROOMS, max: 4, trash: 2, tz: 'America/Los_Angeles' });
+  const before = fs.readFileSync(path.join(dataDir, 'home.json'), 'utf8');
+  const good = await (await fetch(url + '/api/backup')).json();
+  for (const bad of [{}, { kind: 'other', state: good.state }, { kind: good.kind, state: { tasks: 'no' } }, { kind: good.kind, state: { ...good.state, ready: false } },
+    { ...good, photos: { '11111111-1111-1111-1111-111111111111': Buffer.from('not a jpeg').toString('base64') } }, { ...good, photos: { '../x': 'AA' } }]) {
+    const r = await post(url + '/api/restore', bad);
+    assert.equal(r.status, 400, JSON.stringify(bad).slice(0, 80));
+  }
+  assert.equal((await fetch(url + '/api/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{not json' })).status, 400);
+  assert.equal(fs.readFileSync(path.join(dataDir, 'home.json'), 'utf8'), before);
+  assert.equal(fs.readdirSync(dataDir).filter((n) => n.startsWith('home.before-restore-')).length, 0);
+  srv.closeAllConnections(); srv.close();
+});
+
+test('backup and restore need the PIN like everything else', async () => {
+  const { srv, url } = await boot({ passcode: 'test-code' });
+  assert.equal((await fetch(url + '/api/backup')).status, 401);
+  assert.equal((await post(url + '/api/restore', {})).status, 401);
+  srv.closeAllConnections(); srv.close();
+});
