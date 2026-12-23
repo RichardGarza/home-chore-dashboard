@@ -8,6 +8,8 @@ import { attachScenePhoto, bindPhotos, photosSectionHtml, refitPhoto, resetPhoto
 import { mountChecklist, syncChecklist } from './checklist.js';
 import { bindOptions, optionsSectionHtml, peopleSectionHtml } from './options.js';
 import { backupSectionHtml, bindBackup, resetBackup } from './backup.js';
+import { forgetDevice, lastState, outbox, queue, rememberState, unqueue } from './offline.js';
+import { startDevice } from './device.js';
 
 const app = document.getElementById('app');
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -39,7 +41,10 @@ const ui = {
   busy: false,
   missedRefresh: false,
   quiet: false,
-  loading: true
+  loading: true,
+  offline: false,     // the last request couldn't reach the server
+  undoOffline: null,  // a chore finished offline that Undo can still take back on this screen
+  syncing: false
 };
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -63,12 +68,30 @@ const personName = (state, task) => {
 };
 const openSlots = (state) => (state?.day?.slots || []).filter((slot) => slot.status === 'open');
 const taskById = (state, id) => state.tasks.find((task) => task.id === id);
-const savingNow = () => ui.busy || ui.saving.size > 0 || !!ui.pending;
+const savingNow = () => ui.busy || ui.saving.size > 0 || !!ui.pending || ui.syncing;
 // Chore Undo stays valid while only the checklist changes.
 const choreVersion = (state) => state?.choreVersion ?? state?.version;
 
+// Online or not, as far as the last request could tell. Coming back online sends what was saved here.
+let offlineFrame = 0;
+function setOffline(next) {
+  if (ui.offline === next) return;
+  ui.offline = next;
+  if (!next) setTimeout(flushOutbox, 0);
+  cancelAnimationFrame(offlineFrame);
+  offlineFrame = requestAnimationFrame(() => { if (!ui.loading && ui.state && !ui.sheet) render(); });
+}
+
 async function api(path, options = {}) {
-  const res = await fetch(path, { credentials: 'same-origin', ...options });
+  let res;
+  try { res = await fetch(path, { credentials: 'same-origin', ...options }); }
+  catch {
+    setOffline(true);
+    const error = new Error('No connection. Check the internet and try again.');
+    error.offline = true;
+    throw error;
+  }
+  setOffline(false);
   const type = res.headers.get('content-type') || '';
   const body = type.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {
@@ -114,8 +137,52 @@ function overlayLocal(state) {
     const slot = state.day.slots.find((item) => item.id === id);
     if (slot) slot.status = status;
   }
+  // Chores finished offline stay finished on this screen until they reach the server.
+  for (const item of outbox()) {
+    if (item.day !== state.today) continue;
+    const slot = state.day.slots.find((entry) => entry.id === item.id);
+    if (slot && slot.status === item.from) slot.status = item.type === 'later' ? 'later' : 'done';
+  }
   return state;
 }
+
+// Send chores finished offline, oldest first. One already changed on another device is dropped,
+// and so is anything from an earlier day, because the dashboard is about today only.
+async function flushOutbox() {
+  const items = outbox();
+  if (!items.length || ui.syncing || !ui.state) return;
+  if (savingNow()) { setTimeout(flushOutbox, 500); return; }
+  if (ui.undoOffline != null && Date.now() < ui.undoUntil) { setTimeout(flushOutbox, ui.undoUntil - Date.now() + 100); return; }
+  ui.syncing = true;
+  let sent = 0, signedOff = false;
+  try {
+    const now = await api('/api/state');
+    for (const item of items) {
+      if (item.day === now.today) {
+        const body = item.fromLater ? { type: item.type, id: item.id, fromLater: true, day: item.day } : { type: item.type, id: item.id };
+        try {
+          ui.state = await api('/api/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          sent++;
+        } catch (error) {
+          if (error.offline || error.status === 401) throw error;
+        }
+      }
+      unqueue(item.id);
+    }
+    if (!sent) ui.state = now;
+  } catch (error) {
+    signedOff = error.status === 401;
+  } finally {
+    ui.syncing = false;
+  }
+  if (signedOff) { signedOut(); return; }
+  if (ui.undoOffline != null && !outbox().some((item) => item.id === ui.undoOffline)) { ui.undoOffline = null; ui.undoUntil = 0; }
+  ui.state = overlayLocal(ui.state);
+  if (sent) showToast(`Back online. ${sent} saved ${sent === 1 ? 'change' : 'changes'} sent.`);
+  render();
+  flushMissedRefresh();
+}
+setInterval(() => { if (outbox().length) flushOutbox(); }, 20000);
 
 function flushMissedRefresh() {
   if (!ui.missedRefresh || savingNow()) return;
@@ -146,6 +213,7 @@ async function refresh() {
   } catch (error) {
     if (error.status === 401) signedOut();
   }
+  if (!ui.offline && outbox().length) flushOutbox();
 }
 
 function listen() {
@@ -156,6 +224,7 @@ function listen() {
 }
 
 function signedOut() {
+  forgetDevice();
   ui.state = null;
   ui.pin = '';
   ui.loading = false;
@@ -165,11 +234,15 @@ function signedOut() {
 
 async function load() {
   try {
-    ui.state = await api('/api/state');
+    ui.state = overlayLocal(await api('/api/state'));
     listen();
   } catch (error) {
     if (error.status === 401) signedOut();
-    else {
+    else if (error.offline && lastState()) {
+      // Open with the last chores this screen saw. Live updates keep trying to reconnect.
+      ui.state = overlayLocal(lastState());
+      listen();
+    } else {
       ui.loading = false;
       app.innerHTML = `<section class="screen wait"><div class="wait-card"><h1>Home Chore Dashboard</h1><p>${esc(error.message)}</p><button class="solid" data-act="retry">Try again</button></div></section>`;
       return;
@@ -228,6 +301,19 @@ function fadeStyle(fade) {
 
 async function change(type, id, fromLater = false) {
   if (!ui.state) return;
+  if (type === 'undo' && ui.undoOffline != null) {
+    // Taken back before it ever reached the server: just forget it here.
+    const id = ui.undoOffline, item = outbox().find((entry) => entry.id === id);
+    unqueue(id);
+    const slot = ui.state.day.slots.find((entry) => entry.id === id);
+    if (slot && item) slot.status = item.from;
+    ui.fades.delete(id);
+    ui.undoOffline = null;
+    ui.undoUntil = 0;
+    closeChoices();
+    render();
+    return;
+  }
   if (type === 'undo') {
     if (savingNow()) return;
     const before = structuredClone(ui.state);
@@ -283,8 +369,17 @@ async function change(type, id, fromLater = false) {
     ui.state = overlayLocal(next);
     ui.undoVersion = choreVersion(ui.state);
     ui.undoId = id;
+    ui.undoOffline = null;
   } catch (error) {
     ui.localStatus.delete(id);
+    if (error.offline && beforeStatus) {
+      // No connection: keep the card finished on this screen and send it when the connection is back.
+      queue({ type, id, fromLater, day: ui.state.today, from: beforeStatus });
+      ui.undoVersion = 0;
+      ui.undoOffline = id;
+      showToast('No connection. Saved on this screen. It sends when the connection is back.');
+      return;
+    }
     ui.fades.delete(id);
     const slot = ui.state?.day?.slots?.find((item) => item.id === id);
     if (slot && beforeStatus) slot.status = beforeStatus;
@@ -297,7 +392,7 @@ async function change(type, id, fromLater = false) {
     ui.saving.delete(id);
     if (!ui.saving.size) {
       ui.pending = null;
-      if (ui.undoVersion && choreVersion(ui.state) === ui.undoVersion) showUndo();
+      if (ui.undoOffline === id || (ui.undoVersion && choreVersion(ui.state) === ui.undoVersion)) showUndo();
     }
     render();
     flushMissedRefresh();
@@ -447,7 +542,8 @@ function renderDash() {
   let slots = state.day.slots || [];
   if (slots.length > 12) slots = slots.filter((slot) => slot.status === 'open' || ui.fades.has(slot.id));
   const remaining = openSlots(state).length;
-  const undo = Date.now() < ui.undoUntil && ui.undoVersion && choreVersion(ui.state) === ui.undoVersion;
+  const undo = Date.now() < ui.undoUntil && (ui.undoOffline != null || (ui.undoVersion && choreVersion(ui.state) === ui.undoVersion));
+  const waiting = outbox().length;
   const photo = state.photo?.id && (state.photos || []).includes(state.photo.id);
   const framed = !!photo && !remaining && ![...ui.fades.values()].some(f => !f.small);
   const before = app.querySelector('.screen.dash');
@@ -462,6 +558,7 @@ function renderDash() {
     <header class="top">
       <button class="tool week-toggle" type="button" data-act="week">My Week</button>
       <div class="brand">Home chores</div>
+      ${ui.offline ? `<span class="offline-pill" role="status">Offline${waiting ? ` · ${waiting} to send` : ''}</span>` : ''}
       <div class="tools">
         <button class="tool undo" type="button" data-act="undo" ${undo ? '' : 'hidden'}>Undo</button>
         <button class="tool" type="button" data-act="sheet" data-sheet="add">Add task</button>
@@ -585,6 +682,7 @@ function restoreFocus(selector) {
 }
 
 function render() {
+  if (!ui.offline) rememberState(ui.state);
   rememberEditorFocus();
   const keep = captureFocus();
   // The checklist floats over the dashboard only. Add task covers it, so it can't be reached behind the sheet.
@@ -850,5 +948,7 @@ mountChecklist({
   onLayout: scheduleChoiceSplits
 });
 
+startDevice();
 render();
 load();
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});

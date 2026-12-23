@@ -1025,3 +1025,16 @@ test('backup and restore need the PIN like everything else', async () => {
   assert.equal((await post(url + '/api/restore', {})).status, 401);
   srv.closeAllConnections(); srv.close();
 });
+
+test('the home-screen icons, manifest and offline worker are served', async () => {
+  const { srv, url } = await boot({});
+  for (const [file, type] of [['/sw.js', 'text/javascript'], ['/offline.js', 'text/javascript'], ['/icon-180.png', 'image/png'], ['/icon-512.png', 'image/png'], ['/icon-maskable-512.png', 'image/png'], ['/manifest.webmanifest', 'application/manifest+json']]) {
+    const r = await fetch(url + file);
+    assert.equal(r.status, 200, file); assert.match(r.headers.get('content-type'), new RegExp(type.replace('+', '\\+')), file);
+    assert.equal(r.headers.get('cache-control'), 'no-cache', file);
+  }
+  const manifest = await (await fetch(url + '/manifest.webmanifest')).json();
+  assert.ok(manifest.icons.some((i) => i.purpose === 'maskable'));
+  assert.match(await (await fetch(url + '/')).text(), /apple-touch-icon" href="\/icon-180\.png"/);
+  srv.closeAllConnections(); srv.close();
+});

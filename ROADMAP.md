@@ -204,11 +204,19 @@ Done December 22, 2026. Sharing, time estimates and one-tap mode all start off. 
 
 ### Sprint 6: Wall and phone polish
 
-- [ ] Add to Home Screen on phones
-- [ ] Keep the wall screen awake, open full screen when the computer starts
-- [ ] Keep working through a short internet outage, then catch up
-- [ ] Dimming at night, and a check against screen burn-in
-- [ ] Backup and restore
+- [x] Add to Home Screen on phones
+- [x] Keep the wall screen awake, open full screen when the computer starts
+- [x] Keep working through a short internet outage, then catch up
+- [x] Dimming at night, and a check against screen burn-in
+- [x] Backup and restore
+
+Done December 22, 2026, checked in headless Chrome. Still to try on the real iPad and iPhone.
+
+- **Home Screen:** PNG icons (iOS ignores SVG ones), including a maskable icon for Android. Settings explains how to add it when the app isn't already running from the Home Screen.
+- **Awake and full screen:** "Keep the screen awake" (This screen only) holds a screen wake lock while the app is open. iPadOS 18.4 or later supports it from the Home Screen. Otherwise, set Auto-Lock to Never. The main screen is now an iPad, so "open when the computer starts" means opening the Home Screen app. Guided Access (Settings › Accessibility) keeps it there.
+- **Outages:** a service worker keeps the screens, and the last chores each device saw, so the app opens offline. Chores finished or pushed off offline stay that way on that screen, show "Offline · N to send", and are sent when the connection returns. Anything from an earlier day, or already changed on another device, is dropped. Undo works offline too. The checklist, adding tasks and settings still need a connection.
+- **Night and burn-in:** "Dim at night" darkens one screen between the hours you pick, and a touch brightens it for a minute. On wall-size screens the header and cards drift by up to 2 pixels every 5 minutes. Standard iPads have LCD screens that don't burn in. The drift covers OLED iPad Pros.
+- **Backup:** Settings › Backup downloads one JSON file, with or without photos. Restore checks the file first, keeps the current home on the volume as `home.before-restore-<time>.json`, and never deletes photo files.
 
 ## How it’s built
 

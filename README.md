@@ -6,7 +6,7 @@ A touch-first wall dashboard that shows today's chores as big cards. Tap a card,
 
 ## Where things stand
 
-**December 22, 2026: Sprint 5 is done. Sharing with up to 5 people, names on cards, per-chore assignment, time estimates and one-tap mode are in Settings, all off by default. Railway deploys from GitHub `main`, so every push goes live. Real-device checks are still open.**
+**December 22, 2026: Every sprint on the roadmap is built. Sprint 5 added people, names on cards, time estimates and one-tap mode. Sprint 6 added Home Screen icons, an offline mode that sends finished chores when the connection returns, keep-awake, night dimming, and backup and restore. Railway deploys from GitHub `main`, so every push goes live. Still open: checks on the real iPad and iPhone, and the live Railway steps in Sprint 2.**
 
 | Piece | State |
 | --- | --- |
@@ -22,6 +22,8 @@ A touch-first wall dashboard that shows today's chores as big cards. Tap a card,
 | Chore pictures | Drawn in `design/pictures/` and copied to `public/pictures/`. The current cards are text-forward and do not show them |
 | GitHub repository | Local `main` tracks `origin/main` at `RichardGarza/home-chore-dashboard` |
 | Railway | Deploys automatically from GitHub `main` (confirmed by the owner, December 22). Every push is a production deploy |
+| Home Screen, offline, wall screen | Done, checked in headless Chrome. PNG icons and manifest, a service worker that opens the app offline, chores finished offline sent when the connection returns, keep-awake, night dimming and a 2 px drift. Keep-awake and dimming are set per device |
+| Backup and restore | Done, tested. Settings › Backup downloads the home, with or without photos. Restore keeps a copy of the current home first and never deletes photo files |
 | Real-device and home-screen checks | Still open. Spoken-task and full iPad/iPhone acceptance are not marked |
 
 ### Latest local checks
@@ -36,7 +38,7 @@ Needs Node 20 or newer. There is nothing to install.
 
 ```bash
 npm run dev     # http://localhost:3000, restarts when you save a file
-npm test        # 74 tests
+npm test        # 78 tests
 ```
 
 With no PIN set, only this computer can open the app. To try it on a phone at home, run `APP_PIN=<your PIN> npm run dev` and open the computer's address on port 3000.
@@ -51,6 +53,10 @@ With no PIN set, only this computer can open the app. To try it on a phone at ho
 | `shared/templates.js` | Starter chores for each room. Edit this to change the defaults |
 | `public/` | Dashboard, PIN screen, local setup wizard, Add task, settings and styles. Cards show the chore name and room, not the drawings |
 | `public/options.js` | People and Options in Settings: sharing, names, and the switches |
+| `public/device.js` | This screen only: keep awake, night dimming, the 2 px drift, and the Home Screen tip |
+| `public/backup.js` | Backup download and restore in Settings |
+| `public/sw.js`, `public/offline.js` | Offline: the service worker keeps the screens; `offline.js` keeps the last chores and the chores waiting to send |
+| `public/icon-*.png` | Home Screen icons, rendered from `icon.svg` (180 for iOS, 192 and 512 for Android, plus a maskable one) |
 | `public/checklist.js`, `public/checklist.css` | The checklist button and list. It sits outside the dashboard's redraws, so typing and speech aren't interrupted |
 | `public/photos.js` | Shrinks photos on the device, uploads them, the Photos list in Settings, and the photo behind the cards |
 | `design/pictures/` | Chore pictures, named to match each chore's `pic` value |
@@ -72,6 +78,8 @@ The server also serves `shared/`, so the setup screen can import `/shared/templa
 | `POST /api/photos` | Adds one photo. Send JPEG only, up to 10 MB. The screens shrink photos first. `result` has the photo's `id`, `width`, `height` and `bytes`. The server checks JPEG headers and the end marker. It rejects raw HEIC, PNG, video and common truncation errors. It does not decode every pixel. Up to 31 photos per home and 300 MiB in all |
 | `PUT /api/photos/<id>` | Swap one JPEG, including at or above the cap. Save the new file and state before removing the old file. Check the response for a cleanup warning. |
 | `GET /photos/<id>`, `DELETE /api/photos/<id>` | Shows or removes a photo |
+| `GET /api/backup` | Downloads the home as one JSON file. Add `?photos=1` to include every photo |
+| `POST /api/restore` | Replaces the home with a backup file, up to 460 MB. Refused with nothing changed if the file isn't a good backup. Keeps the current home as `home.before-restore-<time>.json` first. Photos already on the volume stay. A backup without photos keeps the frame's current photos |
 | `GET /health` | For Railway |
 
 Errors come back as `{error}` with wording that can be shown as is. A 401 means the device needs to sign in.
@@ -145,7 +153,7 @@ Run one instance with Node 20 or newer. The server listens on the supplied `PORT
 - Cards now use a warm off-white background and solid-color panels, closer to the Baby Tracker look, while keeping the chore layout and Done / Do tomorrow split.
 - Missing trash day skips to the next week.
 - Data is JSON on the volume: `home.json` plus 30 daily snapshots. Each save is written to a temporary copy, flushed, then swapped in. If `home.json` is damaged, it is kept and the newest good snapshot is restored. On Railway only the attached volume path is used. Without it the API returns 503 even if DATA_DIR is set. If damaged files exist and no readable snapshot remains, restore a good home.json and restart. Setup will stay closed to prevent overwriting the home. Locally, `data/` is used and no volume is needed. One server only: don't run two copies on the same volume.
-- Photos live in `photos/` on the same volume, one JPEG per photo, written to a temporary copy, flushed and swapped in. They are not part of the 30 daily snapshots, which only cover `home.json`. Keep the originals on the phone until backup and restore (Sprint 6) exists.
+- Photos live in `photos/` on the same volume, one JPEG per photo, written to a temporary copy, flushed and swapped in. They are not part of the 30 daily snapshots, which only cover `home.json`. Download with photos in Settings › Backup saves them too.
 - Photos are shrunk on the device that adds them: 2560 px on the long side, JPEG at 86% quality. Smaller originals are never enlarged during upload and may look soft full screen. Re-drawing the photo also drops where it was taken and other camera details.
 - iPhones usually hand Safari a JPEG copy of HEIC photos when you pick from Photos. Safari can also open HEIC itself. Chrome and Edge on a computer can't, and say so.
 - A photo the same shape as the screen fills it. A tall photo on a wide screen, or the other way round, shows whole over a soft, dimmed copy of itself.
@@ -172,3 +180,4 @@ Run one instance with Node 20 or newer. The server listens on the supplied `PORT
 | December 20, 2026 | Added the checklist: a 📝 button at bottom right for one-off reminders, added by typing or speech, kept until checked off and stored apart from chores. Chore Undo survives checklist changes. Checked in Chromium with 1–12 cards at 1920×1080, 1366×768, 1080×1920 and 390×844, with the list open, hidden and beside Pushed to tomorrow: no overlap with cards, every target 48 px or more. Tests: 71 |
 | December 20, 2026 | Added floor choices, room-aware laundry titles, a 2.5-second finish fade, postponed mini cards, My Week and photo swaps. Updated new-home defaults and removed weekly estimate text. Synthetic Node tests passed (68). |
 | December 22, 2026 | Sprint 5: sharing switch, up to 5 names, assignment and minutes per chore in Tasks and Add task, name chips on cards, one-tap mode and time estimates. Older homes missing settings load with defaults. Removing a person never leaves a chore with nobody. Checked in headless Chrome at 4 sizes with 1–12 cards: no overflow, all targets 48 px or more, one-tap finish in about 130 ms. Tests: 74 |
+| December 22, 2026 | Sprint 6: PNG Home Screen icons and manifest, a service worker and offline queue (finish chores offline, sent when the connection returns, Undo still works), keep-awake, night dimming with touch-to-brighten, a 2 px drift on wall screens, and backup download and restore. Restoring keeps the current home first. Checked in headless Chrome: offline finish, Undo, reload with no server, then sync. Tests: 78 |

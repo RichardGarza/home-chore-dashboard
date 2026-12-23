@@ -1466,3 +1466,44 @@ h1, h2, h3 {
 #photo-tip::backdrop { background: #10312f80; }
 #photo-tip .sheet-actions { margin-top: 18px; }
 #photo-tip .solid { padding: 0 12px; }
+
+/* Offline: a small yellow note in the header. Chores finished meanwhile send once the connection is back. */
+.offline-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--sun);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+/* This screen only: night dimming, and a 2-pixel drift on wall screens so still pixels move during the day. */
+.night-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+/* Dimming eases in slowly; a touch brightens right away. */
+.night-shade.on { opacity: 0.62; transition-duration: 2s; }
+
+@media (min-width: 701px) and (min-height: 501px) {
+  .screen.dash .top, .screen.dash .board { translate: var(--shift, 0 0); }
+}
+
+.settings-block .device-title { margin-top: 26px; padding-top: 20px; border-top: 1.5px solid var(--rinse-deep); }
+.room-picks.hours { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 8px; }
+.option-block .hours-to { margin-top: 14px; }
+.install-tip { padding-top: 18px; border-top: 1.5px solid var(--rinse-deep); }
+
+@media (prefers-reduced-motion: reduce) {
+  .night-shade { transition: none; }
+}
