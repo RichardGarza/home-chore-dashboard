@@ -5,19 +5,19 @@
 */
 :root {
   --fab: 60px;
-  --foot-b: max(14px, env(safe-area-inset-bottom));
-  --foot-r: max(16px, env(safe-area-inset-right));
-  --foot-l: max(16px, env(safe-area-inset-left));
+  --foot-b: max(var(--space-4), env(safe-area-inset-bottom));
+  --foot-r: max(var(--space-4), env(safe-area-inset-right));
+  --foot-l: max(var(--space-4), env(safe-area-inset-left));
   --note-w: clamp(280px, 24vw, 360px);
 }
 
 /* A strip along the bottom holds the checklist button on the right and Pushed to tomorrow on the left. */
-body.checklist-on .screen.dash { padding-bottom: calc(var(--foot-b) + var(--fab) + 10px); }
+body.checklist-on .screen.dash { padding-bottom: calc(var(--foot-b) + var(--fab) + var(--space-3)); }
 body.checklist-on .dash .postponed {
   position: fixed;
   left: var(--foot-l);
-  bottom: calc(var(--foot-b) + (var(--fab) - 46px) / 2);
-  margin: 0;
+  bottom: calc(var(--foot-b) + (var(--fab) - 48px) / 2);
+  margin: var(--space-0);
 }
 
 .checklist {
@@ -28,7 +28,7 @@ body.checklist-on .dash .postponed {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  color: var(--ink);
+  color: var(--text-primary);
   transition: opacity 0.6s ease;
 }
 
@@ -46,50 +46,51 @@ body.checklist-on .dash .postponed {
   width: var(--fab);
   height: var(--fab);
   border: 0;
-  border-radius: 50%;
-  background: var(--white);
-  box-shadow: 0 4px 18px rgba(16, 49, 47, 0.22), inset 0 0 0 1.5px var(--line);
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm), inset 0 0 0 1px var(--border-default);
   font-size: 30px;
 }
 .cl-fab:active { transform: scale(0.94); }
 
 .cl-badge {
   position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 7px;
-  border-radius: 13px;
+  top: calc(-1 * var(--space-1));
+  right: calc(-1 * var(--space-1));
+  min-width: 24px;
+  height: 24px;
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-full);
   background: var(--sun);
-  color: var(--ink);
-  font: 800 15px/26px var(--sans);
-  box-shadow: 0 0 0 2px var(--white);
+  color: var(--text-primary);
+  font: 800 15px/24px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--bg-surface);
 }
 
 .cl-panel { display: none; }
 .checklist.open .cl-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   width: var(--note-w);
-  max-height: calc(100dvh - var(--foot-b) - max(14px, env(safe-area-inset-top)) - var(--header) - 10px);
-  padding: 10px 12px 12px;
-  border-radius: 22px;
-  background: var(--white);
-  box-shadow: 0 8px 36px rgba(16, 49, 47, 0.25), inset 0 0 0 1.5px var(--line);
+  max-height: calc(100dvh - var(--foot-b) - max(var(--space-4), env(safe-area-inset-top)) - var(--header) - var(--space-3));
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md), inset 0 0 0 1px var(--border-default);
 }
 
-.cl-head { display: flex; align-items: center; gap: 8px; padding-left: 4px; }
+.cl-head { display: flex; align-items: center; gap: var(--space-2); padding-left: var(--space-1); }
 .cl-head .cl-emoji { font-size: 24px; }
-.cl-head h2 { flex: 1; min-width: 0; font-size: 22px; }
+.cl-head h2 { flex: 1; min-width: 0; font-size: var(--text-h2); }
 .cl-hide {
-  min-width: 48px;
-  min-height: 48px;
-  padding: 0 16px;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: var(--space-0) var(--space-4);
   border: 0;
-  border-radius: 999px;
-  background: var(--rinse);
+  border-radius: var(--radius-full);
+  background: var(--bg-canvas);
   font-weight: 700;
 }
 
@@ -101,15 +102,15 @@ body.checklist-on .dash .postponed {
   list-style: none;
 }
 
-.cl-item + .cl-item { border-top: 1px solid var(--rinse-deep); }
+.cl-item + .cl-item { border-top: 1px solid var(--bg-surface-subtle); }
 .cl-item label {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   min-height: 56px;
-  padding: 8px 6px;
-  border-radius: 12px;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
@@ -126,65 +127,74 @@ body.checklist-on .dash .postponed {
   position: relative;
   width: 32px;
   height: 32px;
-  border: 2.5px solid var(--ink);
-  border-radius: 9px;
-  background: var(--white);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
 }
 .cl-item input:checked + .cl-box { border-color: var(--green); background: var(--green); }
 .cl-item input:checked + .cl-box::after {
   content: "";
   position: absolute;
-  left: 9px;
-  top: 3px;
+  left: var(--space-2);
+  top: var(--space-1);
   width: 8px;
   height: 16px;
-  border: solid var(--white);
+  border: solid var(--text-inverse);
   border-width: 0 3.5px 3.5px 0;
   transform: rotate(45deg);
 }
-.cl-item input:focus-visible + .cl-box { outline: 3px solid var(--ink); outline-offset: 3px; }
+.cl-item input:focus-visible + .cl-box { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .cl-text { min-width: 0; font-size: 18px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-.cl-item.checking .cl-text { text-decoration: line-through; color: var(--ink-soft); }
+.cl-item.checking .cl-text { text-decoration: line-through; color: var(--text-muted); }
 .cl-item.saving { opacity: 0.6; }
 
-.cl-form { display: flex; gap: 6px; }
+.cl-form { display: flex; gap: var(--space-2); }
 .cl-form input {
   flex: 1;
   min-width: 0;
-  min-height: 48px;
-  padding: 0 16px;
-  border: 1.5px solid var(--line);
-  border-radius: 999px;
-  background: var(--rinse);
+  min-height: var(--touch);
+  padding: var(--space-0) var(--space-4);
+  border: 2px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: var(--bg-canvas);
   font-size: 17px;
 }
-.cl-form input:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+.cl-form input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .cl-voice, .cl-add {
   flex: none;
-  min-width: 48px;
-  min-height: 48px;
+  min-width: var(--touch);
+  min-height: var(--touch);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   font-weight: 700;
 }
-.cl-voice { background: var(--rinse); font-size: 22px; }
-.cl-voice.on { background: var(--sun); }
-.cl-add { padding: 0 16px; background: var(--ink); color: var(--white); }
-.cl-add:disabled { opacity: 0.4; cursor: default; }
+.cl-voice { background: var(--bg-canvas); font-size: 22px; box-shadow: inset 0 0 0 1px var(--border-default); }
+.cl-voice.on { background: var(--sun); box-shadow: none; }
+.cl-add { padding: var(--space-0) var(--space-4); background: var(--ink); color: var(--text-inverse); }
+.cl-add:disabled { opacity: 0.45; cursor: not-allowed; }
 
-/* Wall screens and iPads: an open list takes a column on the right, and the cards make room. */
-@media (min-width: 701px) and (min-height: 501px) {
-  body.checklist-open .dash:not(.framed) .board-wrap { margin-right: calc(var(--note-w) + 12px); }
+.cl-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-/* Phones: the open list spans the bottom. The cards and Pushed to tomorrow sit above it. */
-@media (max-width: 700px), (max-height: 500px) {
-  :root { --fab: 56px; --foot-b: max(10px, env(safe-area-inset-bottom)); }
+/* Wall screens and iPads: an open list takes a column on the right, and the cards make room. */
+@media (min-width: 600px) and (min-height: 501px) {
+  body.checklist-open .dash:not(.framed) .board-wrap { margin-right: calc(var(--note-w) + var(--space-3)); }
+}
+
+/* Compact phones: the open list spans the bottom. The cards and Pushed to tomorrow sit above it. */
+@media (max-width: 599px), (max-height: 500px) {
+  :root { --fab: 56px; --foot-b: max(var(--space-3), env(safe-area-inset-bottom)); }
   .checklist.open { left: var(--foot-l); }
   .checklist.open .cl-panel { width: 100%; max-height: min(46dvh, 420px); }
-  body.checklist-open .screen.dash { padding-bottom: calc(var(--foot-b) + var(--note-h, 0px) + 10px); }
-  body.checklist-open .screen.dash:has(.postponed) { padding-bottom: calc(var(--foot-b) + var(--note-h, 0px) + 66px); }
-  body.checklist-open .dash .postponed { bottom: calc(var(--foot-b) + var(--note-h, 0px) + 10px); }
+  body.checklist-open .screen.dash { padding-bottom: calc(var(--foot-b) + var(--note-h, 0px) + var(--space-3)); }
+  body.checklist-open .screen.dash:has(.postponed) { padding-bottom: calc(var(--foot-b) + var(--note-h, 0px) + 64px); }
+  body.checklist-open .dash .postponed { bottom: calc(var(--foot-b) + var(--note-h, 0px) + var(--space-3)); }
 }
 
 /* In the photo frame, the bare button fades with the header. An open list of reminders stays. */
@@ -198,4 +208,9 @@ body:has(.framed.quiet) .checklist:not(.open):not(:focus-within) { opacity: 0; p
 @media (prefers-reduced-motion: reduce) {
   .checklist { transition: none; }
   .cl-fab:active { transform: none; }
+}
+
+@media (hover: hover) {
+  .cl-fab:hover, .cl-hide:hover, .cl-voice:hover { background: var(--bg-surface-hover); }
+  .cl-add:hover { background: var(--accent-primary-hover); }
 }

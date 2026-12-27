@@ -54,8 +54,9 @@ export function backupSectionHtml(state, esc) {
       </div>
     </div>` : `<button class="ghost add-room" id="restore-pick" type="button" data-backup="pick">Choose a backup file</button>
     <p class="form-error" role="alert">${esc(restore.error)}</p>`}
-    ${restore.done ? `<p class="limit-note" role="status">${esc(restore.done)}</p>` : ''}
-    <input class="photo-input" id="restore-input" type="file" accept=".json,application/json" tabindex="-1" aria-hidden="true">
+    <p class="limit-note" id="backup-live" role="status" aria-live="polite">${esc(restore.done)}</p>
+    <label class="sr-only" for="restore-input">Choose a backup file</label>
+    <input class="photo-input" id="restore-input" type="file" accept=".json,application/json" tabindex="-1">
   </section>`;
 }
 
