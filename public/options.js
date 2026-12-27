@@ -36,9 +36,9 @@ export function peopleSectionHtml(state, esc) {
     ${switchRow(state, esc, ['multi', 'Share chores', 'Off means one list for the whole home, with no names on cards.'])}
     ${multi ? `<ul class="people-list">
       ${people.map((name, index) => `<li>
-        <label class="field">
+        <label class="field" for="person-${index}">
           <span>Person ${index + 1}${assigned(index) ? ` · ${assigned(index)} assigned` : ''}</span>
-          <input id="person-${index}" data-person="${index}" maxlength="60" autocomplete="off" value="${esc(drafts.get(index) ?? name)}" aria-label="Person ${index + 1} name">
+          <input id="person-${index}" data-person="${index}" maxlength="60" autocomplete="off" value="${esc(drafts.get(index) ?? name)}">
         </label>
         ${people.length > 1 ? `<button class="ghost person-remove" type="button" data-opt="person-remove" data-index="${index}" aria-label="Remove ${esc(name)}">Remove</button>` : ''}
       </li>`).join('')}

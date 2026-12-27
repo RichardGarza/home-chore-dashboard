@@ -98,7 +98,7 @@ export function deviceOptionsHtml(esc) {
   return `<h3 class="device-title">This screen only</h3>
     <p>These stay on this device, so the wall screen and a phone can differ.</p>
     ${row('awake', 'Keep the screen awake', 'For a wall screen. The screen stays on while the app is open.', prefs.awake)}
-    ${lockNote && prefs.awake ? `<p class="hint" role="status">${esc(lockNote)}</p>` : ''}
+    <p class="hint" id="device-live" role="status" aria-live="polite">${lockNote && prefs.awake ? esc(lockNote) : ''}</p>
     ${row('dim', 'Dim at night', `Darkens the screen from ${hourName(prefs.dimFrom)} to ${hourName(prefs.dimTo)}. A touch brightens it for a minute.`, prefs.dim)}
     ${prefs.dim ? `<div class="option-block">
       <h3>Dim from</h3>${hours(START_HOURS, prefs.dimFrom, 'dimFrom', 'Dim from')}

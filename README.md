@@ -117,7 +117,7 @@ Errors come back as `{error}` with wording that can be shown as is. A 401 means 
 ## Look and feel
 
 - **Look:** the house colors: teal ink `#10312f`, aqua `#86d9dc`, sun yellow `#ffd21f` and white on a cool rinse `#e6f2f1`. Cards are solid panels colored by room (ink, white, aqua or harbor teal), with the room small at the top and the chore large at the bottom. Yellow means later or look here. Use green only for a finished card.
-- **Type:** Gabarito for chores and headings, Figtree for everything else, from Google Fonts. Without a connection the system font stands in. Chore names scale with the card, so one card reads across a room and twelve still fit.
+- **Type:** the Apple system font stack (`-apple-system`, Segoe UI, Roboto). Numbers, dates and times use tabular figures so they don’t jitter. Chore names scale with the card, so one card reads across a room and twelve still fit.
 - **Behind the cards:** a drawn sky, sun and hills, or today's photo. Finished cards reveal it. With no photos, "No more chores today. You're free." rises in when the last card goes. With photos, the frame opens out to fill the screen. When postpone priority colors are on, 1, 2 and 3+ postpones lean orange; 3+ may blink unless reduced motion is on.
 - **Card layout:** 1 fills the screen, 2 split it, 3 sit side by side, 4 make a 2 by 2 grid, 5 or more add a column. On a phone they stack. Cards fill the screen for 1 to 12 chores. The 16-tile layout was not adopted.
 - **The two choices open on the card itself,** as two halves: Done and Do tomorrow. Square or wider cards split left and right. Clearly taller cards split top and bottom. A second tap in the same spot is ignored for a quarter second, so a double tap can't finish a chore by accident. A deliberate tap on Done or Do tomorrow still counts.
@@ -184,3 +184,4 @@ Run one instance with Node 20 or newer. The server listens on the supplied `PORT
 | December 22, 2026 | Sprints 5 and 6 deployed. PIN lockout now uses the visitor's address passed on by Railway's proxy, so one device can't lock out the house. My Week shows whose chore each one is. Tests: 79 |
 | December 22, 2026 | Chore titles name their room (“Clean the floor in the kitchen”), reading naturally for common room names and keeping names like “Room B” as typed. Checked 1–12 cards at 4 sizes. Tests: 80 |
 | December 22, 2026 | Removed the small room label from cards and Pushed to tomorrow, since the title now says the room. Checked 1–12 cards at 4 sizes, with and without sharing. Tests: 80 |
+| December 27, 2026 | Applied the unified UI design system: 4px/8px spacing tokens, WCAG AA contrast, 48 px targets, system fonts, and a 24-column desktop grid on Settings, My Week, Setup and Photos. Today’s two-tap card flow is unchanged. |

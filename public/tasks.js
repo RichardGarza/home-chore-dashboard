@@ -83,7 +83,7 @@ function minuteButtons(esc, selected, action) {
   return `<fieldset class="choice-set">
     <legend>About how long</legend>
     <div class="freq-grid minutes" role="group" aria-label="Minutes">
-      ${list.map((value) => `<button class="pick${selected === value ? ' on' : ''}" type="button" data-s3="${action}" data-value="${value}" aria-pressed="${selected === value}">${esc(value)} min</button>`).join('')}
+      ${list.map((value) => `<button class="pick num${selected === value ? ' on' : ''}" type="button" data-s3="${action}" data-value="${value}" aria-pressed="${selected === value}">${esc(value)} min</button>`).join('')}
     </div>
   </fieldset>`;
 }
@@ -155,9 +155,9 @@ export function addSheetHtml(state, esc) {
     <form class="panel add-panel" id="add-task-form" role="dialog" aria-modal="true" aria-labelledby="add-title">
       <h2 id="add-title">Add task</h2>
       <p>Say or type the name, then tap how often. ${state.settings.multi ? 'Room and person are optional.' : 'Room is optional.'}</p>
-      <label class="field">
+      <label class="field" for="add-task-name">
         <span>Task name</span>
-        <input id="add-task-name" maxlength="60" autocomplete="off" value="${esc(add.name)}" aria-label="Task name">
+        <input id="add-task-name" maxlength="60" autocomplete="off" value="${esc(add.name)}">
       </label>
       ${voice}
       ${add.voiceNote ? `<p class="hint">${esc(add.voiceNote)}</p>` : ''}
@@ -194,7 +194,7 @@ export function planSectionHtml(state, esc, planDayLabel, taskById) {
       </div>
       <div class="stepper" role="group" aria-labelledby="limit-label" aria-describedby="limit-help">
         <button class="step" id="limit-down" type="button" data-s3="max-down" aria-label="Fewer chores a day" ${state.settings.max <= 1 ? 'disabled' : ''}>−</button>
-        <div class="step-count" aria-live="polite">${esc(state.settings.max)}</div>
+        <div class="step-count num" aria-live="polite">${esc(state.settings.max)}</div>
         <button class="step" id="limit-up" type="button" data-s3="max-up" aria-label="More chores a day" ${state.settings.max >= MAX_PER_DAY ? 'disabled' : ''}>+</button>
       </div>
     </div>
@@ -226,9 +226,9 @@ function taskEditorHtml(state, esc) {
   return `<form class="editor" id="task-edit-form">
     <h3>Edit chore</h3>
     <p class="hint">Changes save as soon as you make them. A typed name saves when you leave the box.</p>
-    <label class="field">
+    <label class="field" for="edit-task-name">
       <span>Name</span>
-      <input id="edit-task-name" maxlength="60" autocomplete="off" value="${esc(edit.name)}" aria-label="Chore name">
+      <input id="edit-task-name" maxlength="60" autocomplete="off" value="${esc(edit.name)}">
     </label>
     <fieldset class="choice-set">
       <legend>Room</legend>
@@ -313,9 +313,9 @@ function roomEditorHtml(esc) {
   return `<form class="editor" id="room-edit-form">
     <h3>${title}</h3>
     <p class="hint">${creating ? 'Name the room, then tap Add room. Type, floor and basket stay with that new room.' : 'Changes save as soon as you make them. A typed name saves when you leave the box.'}</p>
-    <label class="field">
+    <label class="field" for="edit-room-name">
       <span>Room name</span>
-      <input id="edit-room-name" maxlength="60" autocomplete="off" value="${esc(edit.name)}" aria-label="Room name">
+      <input id="edit-room-name" maxlength="60" autocomplete="off" value="${esc(edit.name)}">
     </label>
     <fieldset class="choice-set">
       <legend>Room type</legend>

@@ -126,8 +126,9 @@ export function photosSectionHtml(state, esc) {
     <p class="hint">Photos are shrunk on this device before they upload, so they stay sharp on the iPad without filling storage. Location details are removed. Keep your originals. The app’s daily copies cover chores and settings only. To save the photos too, use Download with photos in Backup.</p>
     <div class="photo-actions">
       <button class="solid" id="photo-add" type="button" data-photo="pick" ${up.busy || full ? 'disabled' : ''}>${up.busy ? 'Adding photos…' : 'Add photos'}</button>
-      <input class="photo-input" id="photo-input" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
-      <p class="photo-count">${esc(full ? `${photos.length} photos. Swap any photo or remove photos to get below ${MAX_PHOTOS} before adding more.` : countText(state))}</p>
+      <label class="sr-only" for="photo-input">Choose photos</label>
+      <input class="photo-input" id="photo-input" type="file" accept="image/*" multiple tabindex="-1">
+      <p class="photo-count num">${esc(full ? `${photos.length} photos. Swap any photo or remove photos to get below ${MAX_PHOTOS} before adding more.` : countText(state))}</p>
     </div>
     <dialog id="photo-tip" aria-labelledby="tip-title">
       <h3 id="tip-title">Horizontal photos look best.</h3>

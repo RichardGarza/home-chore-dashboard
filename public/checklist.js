@@ -49,14 +49,16 @@ export function mountChecklist(options) {
   list = el('ul', { class: 'cl-list', 'aria-labelledby': 'cl-title' });
   input = el('input', {
     id: 'cl-input', type: 'text', maxLength: 100, autocomplete: 'off', enterKeyHint: 'done',
-    placeholder: 'Add a reminder', 'aria-label': 'New reminder'
+    placeholder: 'Add a reminder'
   });
+  const inputLabel = el('label', { class: 'sr-only', for: 'cl-input', text: 'New reminder' });
   voiceBtn = Speech ? el('button', { class: 'cl-voice', type: 'button', 'aria-pressed': 'false', 'aria-label': 'Say a reminder', text: '🎤' }) : null;
   addBtn = el('button', { class: 'cl-add', type: 'submit', text: 'Add', disabled: true });
-  form = el('form', { class: 'cl-form', autocomplete: 'off' }, input, ...(voiceBtn ? [voiceBtn] : []), addBtn);
+  form = el('form', { class: 'cl-form', autocomplete: 'off' }, inputLabel, input, ...(voiceBtn ? [voiceBtn] : []), addBtn);
+  const live = el('p', { class: 'cl-live', id: 'cl-live', 'aria-live': 'polite' });
   const panel = el('section', { class: 'cl-panel', id: 'cl-panel', 'aria-labelledby': 'cl-title' },
     el('div', { class: 'cl-head' }, el('span', { class: 'cl-emoji', 'aria-hidden': 'true', text: '📝' }), title, hide),
-    list, form);
+    list, form, live);
   root = el('div', { id: 'checklist', class: 'checklist', hidden: true }, panel, fab);
   document.body.append(root);
 
@@ -176,6 +178,8 @@ async function add() {
   list.lastElementChild?.scrollIntoView({ block: 'nearest' });
   try {
     fromServer(await hooks.post({ type: 'addNote', text }));
+    const live = document.getElementById('cl-live');
+    if (live) live.textContent = 'Reminder added.';
   } catch (error) {
     if (!input.value.trim()) input.value = text;
     fail(error, 'That reminder didn’t save. Try again.');
@@ -206,6 +210,8 @@ async function finish(id) {
   draw();
   try {
     fromServer(await hooks.post({ type: 'checkNote', id }));
+    const live = document.getElementById('cl-live');
+    if (live) live.textContent = 'Reminder checked off.';
   } catch (error) {
     local.removing.delete(id);
     fail(error, 'That didn’t save. The item is back.');

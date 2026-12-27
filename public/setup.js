@@ -98,7 +98,7 @@ function questionHtml({ key, question, count, toggle }) {
       </div>`
     : `<div class="setup-stepper">
         <button class="setup-step" type="button" data-setup="${key}" data-value="down" aria-label="Fewer ${key === 'other' ? 'other common areas' : key}" ${count === 0 ? 'disabled' : ''}>−</button>
-        <output class="setup-count" aria-live="polite">${count}</output>
+        <output class="setup-count num" aria-live="polite">${count}</output>
         <button class="setup-step" type="button" data-setup="${key}" data-value="up" aria-label="More ${key === 'other' ? 'other common areas' : key}" ${count === MAX_ROOMS ? 'disabled' : ''}>+</button>
       </div>`;
   return `<fieldset class="setup-choices setup-question"><legend>${question}</legend>${controls}</fieldset>`;
@@ -123,9 +123,9 @@ function roomHtml(esc) {
       <h1>Name this room</h1>
       <p>Pick a type and the starter chores appear beside it. Choose the floor and whether to add weekly laundry.</p>
     </div>
-    <label class="setup-field">
+    <label class="setup-field" for="setup-room-name">
       <span>Room name</span>
-      <input id="setup-room-name" maxlength="60" autocomplete="off" value="${esc(room.name)}" aria-label="Room name">
+      <input id="setup-room-name" maxlength="60" autocomplete="off" value="${esc(room.name)}">
     </label>
     <fieldset class="setup-choices">
       <legend>Room type</legend>
@@ -170,7 +170,7 @@ function limitHtml(esc) {
     </div>
     <div class="setup-stepper" role="group" aria-label="Chores a day">
       <button class="setup-step" type="button" data-setup="max-down" aria-label="Fewer chores a day">−</button>
-      <div class="setup-count" aria-live="polite">${draft.max}</div>
+      <div class="setup-count num" aria-live="polite">${draft.max}</div>
       <button class="setup-step" type="button" data-setup="max-up" aria-label="More chores a day">+</button>
     </div>
     ${enough ? '' : `<button class="setup-choice on" type="button" data-setup="use-suggest">Use ${suggest} a day</button>`}`;
@@ -229,8 +229,9 @@ export function setupHtml(esc) {
   return `<section class="screen setup">
     <header class="setup-top">
       <div class="brand">Home chores</div>
-      <p class="setup-progress">${esc(progressLabel())}</p>
+      <p class="setup-progress num">${esc(progressLabel())}</p>
     </header>
+    <main>
     <form class="setup-layout" id="setup-form">
       <div class="setup-main">
         ${bodyHtml(esc)}
@@ -242,6 +243,7 @@ export function setupHtml(esc) {
       </div>
       ${previewHtml(esc)}
     </form>
+    </main>
   </section>`;
 }
 

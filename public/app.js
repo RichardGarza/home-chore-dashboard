@@ -244,7 +244,7 @@ async function load() {
       listen();
     } else {
       ui.loading = false;
-      app.innerHTML = `<section class="screen wait"><div class="wait-card"><h1>Home Chore Dashboard</h1><p>${esc(error.message)}</p><button class="solid" data-act="retry">Try again</button></div></section>`;
+      app.innerHTML = `<section class="screen wait"><main class="wait-card"><h1>Home Chore Dashboard</h1><p>${esc(error.message)}</p><button class="solid" data-act="retry">Try again</button></main></section>`;
       return;
     }
   }
@@ -420,8 +420,8 @@ function cardHtml(state, slot) {
     <div class="meta">
       ${who ? `<div class="label-row"><span class="who">${esc(who)}</span></div>` : ''}
       <h2>${esc(title)}</h2>
-      ${minutes ? `<p>${esc(minutes)}</p>` : ''}
-      ${note ? `<p class="push-note">${esc(note)}</p>` : ''}
+      ${minutes ? `<p class="num">${esc(minutes)}</p>` : ''}
+      ${note ? `<p class="push-note num">${esc(note)}</p>` : ''}
     </div>
     ${fading && slot.status === 'done' ? '<strong class="praise">Good job!</strong>' : ''}
     ${hidden ? '' : selected ? `<div class="choices">
@@ -434,11 +434,13 @@ function cardHtml(state, slot) {
 function renderLogin() {
   const dots = ui.pin ? '•'.repeat(ui.pin.length) : 'PIN';
   app.innerHTML = `<section class="screen login">
-    <form class="login-card" id="login-form">
+    <main class="login-card">
+    <form id="login-form">
       <h1>Home chores</h1>
       <p>Enter the household PIN to open today’s cards.</p>
-      <div class="pin-dots" aria-live="polite">${esc(dots)}</div>
-      <input class="pin-entry" id="pin-input" type="text" inputmode="numeric" autocomplete="one-time-code" aria-label="Household PIN" value="${esc(ui.pin)}" spellcheck="false">
+      <div class="pin-dots num" aria-live="polite">${esc(dots)}</div>
+      <label class="sr-only" for="pin-input">Household PIN</label>
+      <input class="pin-entry num" id="pin-input" type="text" inputmode="numeric" autocomplete="one-time-code" value="${esc(ui.pin)}" spellcheck="false">
       <div class="pad">
         ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-digit="${n}">${n}</button>`).join('')}
         <button type="button" data-digit="clear">Clear</button>
@@ -446,13 +448,14 @@ function renderLogin() {
         <button type="button" data-digit="back">⌫</button>
         <button class="wide" type="submit">Unlock</button>
       </div>
-      <p class="msg">${esc(ui.loginError)}</p>
+      <p class="msg" aria-live="polite">${esc(ui.loginError)}</p>
     </form>
+    </main>
   </section>`;
 }
 
 function renderWait(title, copy) {
-  app.innerHTML = `<section class="screen wait"><div class="wait-card"><h1>${esc(title)}</h1><p>${esc(copy)}</p></div></section>`;
+  app.innerHTML = `<section class="screen wait"><main class="wait-card"><h1>${esc(title)}</h1><p>${esc(copy)}</p></main></section>`;
 }
 
 function applyChoiceSplits() {
@@ -460,7 +463,7 @@ function applyChoiceSplits() {
   // Reset on rotation so they can grow again. Phone cards grow with their content.
   const titles = [...app.querySelectorAll('.board .card .meta h2')];
   for (const title of titles) title.style.fontSize = '';
-  if (matchMedia('(min-width: 701px) and (min-height: 501px)').matches) {
+  if (matchMedia('(min-width: 600px) and (min-height: 501px)').matches) {
     for (let pass = 0; pass < 8; pass++) {
       const changes = [];
       for (const title of titles) {
@@ -499,7 +502,7 @@ function postponedHtml(state, open) {
   const items = state.day.slots.filter(slot => slot.status === 'later' || ui.fades.get(slot.id)?.small);
   if (!items.length) return '';
   return `<details class="postponed" ${open ? 'open' : ''}>
-    <summary id="postponed-toggle">Pushed to tomorrow <b>${items.filter(slot => slot.status === 'later').length}</b></summary>
+    <summary id="postponed-toggle">Pushed to tomorrow <b class="num">${items.filter(slot => slot.status === 'later').length}</b></summary>
     <ul>${items.map(({ id }) => {
       const task = taskById(state, id);
       if (!task) return '';
@@ -520,14 +523,14 @@ function renderWeek() {
   const date = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
   app.innerHTML = `<section class="screen settings week">
     <header class="top"><button type="button" class="tool" data-act="today">‹ Today</button><h1>My Week</h1></header>
-    <div class="settings-list">${state.plan.map((ids, index) => {
+    <main class="settings-list grid-24">${state.plan.map((ids, index) => {
       const tasks = ids.filter(id => index || !completed.has(id)).map(id => taskById(state, id)).filter(Boolean);
       return `<section class="settings-block">
-        <h2>${planDayLabel(state, index)} · ${date.format((state.today + index) * 86400000)}</h2>
+        <h2 class="num">${planDayLabel(state, index)} · ${date.format((state.today + index) * 86400000)}</h2>
         ${tasks.length ? `<ul>${tasks.map(task => `<li><strong>${esc(choreTitle(state, task))}</strong>
           <span>${esc([roomName(state, task.room), personName(state, task)].filter(Boolean).join(' · '))}</span></li>`).join('')}</ul>` : '<p>No chores left</p>'}
       </section>`;
-    }).join('')}</div>
+    }).join('')}</main>
   </section>`;
   app.querySelector('.week').scrollTop = scroll;
   app.querySelector('[data-act=today]').focus({ preventScroll: true });
@@ -562,7 +565,7 @@ function renderDash() {
         <button class="tool" type="button" data-act="sheet" data-sheet="settings">Settings</button>
       </div>
     </header>
-    <div class="board-wrap">
+    <main class="board-wrap">
       <div class="scene ${remaining ? '' : 'show'}" ${remaining ? '' : 'role="status"'}>
         <div>
           <h2>No more chores today.</h2>
@@ -572,7 +575,7 @@ function renderDash() {
       <div class="board" data-n="${Math.max(slots.length, 1)}">
         ${slots.map((slot) => cardHtml(state, slot)).join('')}
       </div>
-    </div>
+    </main>
     ${postponedHtml(state, menu?.open)}
     ${ui.sheet === 'add' ? addSheetHtml(state, esc) : ''}
     ${toastHtml()}
@@ -630,12 +633,13 @@ function renderSettings() {
         <button class="tool" id="settings-close" type="button" data-act="sheet-close">Close</button>
       </div>
     </header>
-    <div class="settings-list">
+    <div class="settings-shell grid-24">
       <p class="settings-note">Settings save as soon as you change them. Close just leaves this screen.</p>
       <nav class="settings-jumps" aria-label="Jump to settings">
         ${['Plan', 'Tasks', 'Rooms', 'Photos', 'People', 'Options', 'Backup'].map((name) =>
           `<button type="button" class="ghost" data-act="jump" data-section="${name.toLowerCase()}-heading">${name}</button>`).join('')}
       </nav>
+      <main class="settings-list">
       ${planSectionHtml(state, esc, planDayLabel, taskById)}
       ${tasksSectionHtml(state, esc)}
       ${roomsSectionHtml(state, esc)}
@@ -643,6 +647,7 @@ function renderSettings() {
       ${peopleSectionHtml(state, esc)}
       ${optionsSectionHtml(state, esc, trashSectionHtml(state, esc))}
       ${backupSectionHtml(state, esc)}
+      </main>
     </div>
     ${toastHtml()}
   </section>`;
